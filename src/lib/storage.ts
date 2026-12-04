@@ -1,9 +1,21 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://kzriewsievciwhicbudg.supabase.co";
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
+let _supabaseStorage: SupabaseClient | null = null;
 
-export const supabaseStorage = createClient(supabaseUrl, supabaseKey);
+function getSupabaseStorage(): SupabaseClient {
+  if (_supabaseStorage) return _supabaseStorage;
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    "https://kzriewsievciwhicbudg.supabase.co";
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
+  if (!supabaseKey) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not configured for media storage."
+    );
+  }
+  _supabaseStorage = createClient(supabaseUrl, supabaseKey);
+  return _supabaseStorage;
+}
 
 export const BUCKET_NAME = "wcm-media";
 
@@ -82,7 +94,8 @@ export async function uploadToStorage(
   storagePath: string,
   contentType: string
 ): Promise<{ path: string; publicUrl: string }> {
-  const { data, error } = await supabaseStorage.storage
+  const client = getSupabaseStorage();
+  const { data, error } = await client.storage
     .from(BUCKET_NAME)
     .upload(storagePath, buffer, {
       contentType,
@@ -94,7 +107,7 @@ export async function uploadToStorage(
     throw new Error(`Storage upload failed: ${error.message}`);
   }
 
-  const { data: publicUrlData } = supabaseStorage.storage
+  const { data: publicUrlData } = client.storage
     .from(BUCKET_NAME)
     .getPublicUrl(storagePath);
 
@@ -106,7 +119,8 @@ export async function uploadToStorage(
 
 export async function deleteFromStorage(storagePath: string): Promise<boolean> {
   try {
-    const { error } = await supabaseStorage.storage
+    const client = getSupabaseStorage();
+    const { error } = await client.storage
       .from(BUCKET_NAME)
       .remove([storagePath]);
 
