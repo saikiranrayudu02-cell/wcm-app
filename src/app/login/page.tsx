@@ -17,8 +17,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const showDemoAccounts =
-    process.env.NODE_ENV !== "production" ||
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === "true";
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS !== "false";
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -218,7 +217,7 @@ export default function LoginPage() {
           </form>
         </div>
 
-        {/* Quick Demo Accounts (disabled in production unless explicitly enabled) */}
+        {/* Quick Demo Accounts */}
         {showDemoAccounts && (
         <div className="rounded-2xl p-4 sm:p-5 border border-border bg-card/60 shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-1.5">
