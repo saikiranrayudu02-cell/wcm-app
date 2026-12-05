@@ -415,18 +415,29 @@ export async function POST(request: Request) {
 
     // 5. Execute Creation in Atomic Database Transaction
     const createdUser = await prisma.$transaction(async (tx) => {
-      // If replacing an existing leader, soft-reassign previous active leader
+      // If replacing an existing leader, soft-reassign previous active leader & revoke their sessions
+      let replacedZoneLeaderIds: string[] = [];
       if (validated.replaceExistingLeader) {
         if (validated.role === "STATE_LEADER") {
-          await tx.user.updateMany({
+          const oldStateLeaders = await tx.user.findMany({
             where: { stateId: state.id, role: "STATE_LEADER", isActive: true },
-            data: { isActive: false },
+            select: { id: true },
           });
+          if (oldStateLeaders.length > 0) {
+            const oldIds = oldStateLeaders.map((u) => u.id);
+            await tx.user.updateMany({ where: { id: { in: oldIds } }, data: { isActive: false } });
+            await tx.session.deleteMany({ where: { userId: { in: oldIds } } });
+          }
         } else if (validated.role === "ZONE_LEADER" && finalZoneId) {
-          await tx.user.updateMany({
+          const oldZoneLeaders = await tx.user.findMany({
             where: { zoneId: finalZoneId, role: "ZONE_LEADER", isActive: true },
-            data: { isActive: false },
+            select: { id: true },
           });
+          if (oldZoneLeaders.length > 0) {
+            replacedZoneLeaderIds = oldZoneLeaders.map((u) => u.id);
+            await tx.user.updateMany({ where: { id: { in: replacedZoneLeaderIds } }, data: { isActive: false } });
+            await tx.session.deleteMany({ where: { userId: { in: replacedZoneLeaderIds } } });
+          }
         }
       }
 
@@ -461,6 +472,20 @@ export async function POST(request: Request) {
           },
         },
       });
+
+      // Reassign subordinate coordinators if an existing Zone Leader was replaced
+      if (replacedZoneLeaderIds.length > 0 && validated.role === "ZONE_LEADER") {
+        await tx.user.updateMany({
+          where: {
+            role: "COORDINATOR",
+            OR: [
+              { parentZonalLeaderId: { in: replacedZoneLeaderIds } },
+              ...(finalZoneId ? [{ zoneId: finalZoneId }] : []),
+            ],
+          },
+          data: { parentZonalLeaderId: newUser.id },
+        });
+      }
 
       // Create Better Auth Account credential
       await tx.account.create({

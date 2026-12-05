@@ -1,19 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { useUIStore } from "@/store/ui-store";
 import { translate } from "@/lib/translations";
 import { 
-  ArrowLeft, ArrowRight, Save, ClipboardList, CheckCircle, 
+  ArrowLeft, ArrowRight, Save, ClipboardList, CheckCircle, Loader2, Lock,
   Sun, Sunrise, Sunset, Moon, Car, Plane, Train, Bus, Navigation, Hotel, MapPin, Clock
 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaUploader } from "@/components/media-uploader";
 import { MediaItemInput } from "@/lib/media-sync";
 import { PersonSearchSelect, PersonValue } from "@/components/person-search-select";
+import { AppPageHeader } from "@/components/ui/app-primitives";
 
 interface VerificationFormInput {
   // Section 1
@@ -44,9 +45,16 @@ interface VerificationFormInput {
   volunteerSupport: string;
 }
 
-export default function VerificationPage() {
+function VerificationFormContent() {
   const { language } = useUIStore();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialMeetingId = searchParams.get("meetingId") || "";
+
+  const [meetings, setMeetings] = useState<any[]>([]);
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string>(initialMeetingId);
+  const [selectedMeeting, setSelectedMeeting] = useState<any | null>(null);
+  const [loadingMeetings, setLoadingMeetings] = useState(true);
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
 
@@ -55,6 +63,7 @@ export default function VerificationPage() {
     handleSubmit,
     watch,
     setValue,
+    reset,
     formState: { errors },
     trigger,
   } = useForm<VerificationFormInput>({
@@ -88,6 +97,93 @@ export default function VerificationPage() {
     notes: "",
   });
   const [arrangedByError, setArrangedByError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [verificationImages, setVerificationImages] = useState<MediaItemInput[]>([]);
+
+  useEffect(() => {
+    const fetchMeetings = async () => {
+      try {
+        const res = await fetch("/api/reports");
+        if (res.ok) {
+          const data = await res.json();
+          setMeetings(data);
+          if (initialMeetingId) {
+            const found = data.find((m: any) => m.id === initialMeetingId || m.reportId === initialMeetingId);
+            if (found) setSelectedMeetingId(found.id);
+          } else if (data.length > 0) {
+            const editable = data.find(
+              (m: any) => !["SUBMITTED", "FORWARDED_TO_ZONE", "FORWARDED_TO_STATE", "FORWARDED_TO_ADMIN", "COMPLETED"].includes(m.verificationStatus)
+            );
+            setSelectedMeetingId((editable || data[0]).id);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load assigned meetings", err);
+      } finally {
+        setLoadingMeetings(false);
+      }
+    };
+    fetchMeetings();
+  }, [initialMeetingId]);
+
+  useEffect(() => {
+    if (!selectedMeetingId) {
+      setSelectedMeeting(null);
+      return;
+    }
+    const loadMeeting = async () => {
+      try {
+        const res = await fetch(`/api/reports/${selectedMeetingId}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSelectedMeeting(data);
+          const v = data.verification;
+          if (v) {
+            reset({
+              convenerName: v.convenerName || "",
+              churchMinistryName: v.churchMinistryName || "",
+              stateDistrictCity: v.stateDistrictCity || "",
+              contactNumber: v.contactNumber || "",
+              meetingDates: v.meetingDates || "",
+              numberOfDays: v.numberOfDays || 1,
+              expectedAttendance: v.expectedAttendance || 100,
+              meetingSession: (v.meetingSession as any) || "Morning",
+              travelMode: (v.travelMode as any) || "Car",
+              travelOtherDetails: v.travelOtherDetails || "",
+              stayLocation: v.stayLocation || "",
+              yearsOfMinistry: v.yearsOfMinistry || 0,
+              churchMembers: v.churchMembers || 0,
+              workersLeaders: v.workersLeaders || 0,
+              knowAboutWcm: v.knowAboutWcm || "YouTube Messages",
+              readWcmBooks: v.readWcmBooks ? "true" : "false",
+              attendedProphetMeeting: v.attendedProphetMeeting ? "true" : "false",
+              meetingHallStage: v.meetingHallStage || "Good",
+              soundSystem: v.soundSystem || "Good",
+              accommodationTeam: v.accommodationTeam || "Arranged",
+              volunteerSupport: v.volunteerSupport || "Strong",
+            });
+            setArrangedBy({
+              personId: v.arrangedByPersonId || null,
+              name: v.arrangedByName || "",
+              phoneNumber: v.arrangedByPhone || "",
+              notes: v.arrangedByNotes || "",
+            });
+            setVerificationImages(Array.isArray(v.images) ? v.images : []);
+          }
+        }
+      } catch (err) {
+        toast.error("Failed to load meeting details");
+      }
+    };
+    loadMeeting();
+  }, [selectedMeetingId, reset]);
+
+  const isVerificationLocked = Boolean(
+    selectedMeeting &&
+      ["SUBMITTED", "FORWARDED_TO_ZONE", "FORWARDED_TO_STATE", "FORWARDED_TO_ADMIN", "COMPLETED"].includes(
+        selectedMeeting.verificationStatus
+      )
+  );
 
   const nextStep = async () => {
     // Validate fields for current step before moving forward
@@ -127,10 +223,15 @@ export default function VerificationPage() {
     setStep((s) => Math.max(1, s - 1));
   };
 
-  const [submitting, setSubmitting] = useState(false);
-  const [verificationImages, setVerificationImages] = useState<MediaItemInput[]>([]);
-
   const saveVerification = async (data: VerificationFormInput, shouldSubmit: boolean) => {
+    if (!selectedMeetingId) {
+      toast.error("Please select an assigned meeting first.");
+      return;
+    }
+    if (isVerificationLocked) {
+      toast.error("Verification Form is locked while under review or after approval.");
+      return;
+    }
     if (shouldSubmit && verificationImages.length < 1) {
       toast.error("Verification Images required: Please upload at least 1 image (up to 5).");
       return;
@@ -149,6 +250,7 @@ export default function VerificationPage() {
     try {
       const payload = {
         ...data,
+        meetingId: selectedMeetingId,
         arrangedByPersonId: arrangedBy.personId || null,
         arrangedByName: arrangedBy.name.trim(),
         arrangedByPhone: arrangedBy.phoneNumber?.trim() || null,
@@ -200,18 +302,59 @@ export default function VerificationPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Header section */}
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">
-            Verification Sheet
-          </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Please fill in this verification form before the meeting starts.
-          </p>
-        </div>
+        <AppPageHeader
+          title="Verification Sheet"
+          subtitle="Select an assigned meeting and complete verification"
+          icon={<ClipboardList className="h-4.5 w-4.5" />}
+        />
 
-        {/* Progress indicator */}
+        {/* Assigned Meeting Selector / Empty State */}
+        {loadingMeetings ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-8 flex items-center justify-center gap-2 text-slate-500">
+            <Loader2 className="h-5 w-5 animate-spin text-sky-600" />
+            <span className="text-sm font-medium">Loading assigned meetings...</span>
+          </div>
+        ) : meetings.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-8 text-center space-y-2 shadow-sm">
+            <ClipboardList className="h-8 w-8 mx-auto text-slate-400" />
+            <h3 className="text-base font-bold text-slate-800 dark:text-white">No Assigned Meetings.</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              Official meetings must be created by Admin and assigned through the hierarchy before verification can begin.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Select Assigned Meeting *
+              </label>
+              <select
+                value={selectedMeetingId}
+                onChange={(e) => {
+                  setSelectedMeetingId(e.target.value);
+                  setStep(1);
+                }}
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-4 py-2.5 text-sm text-slate-900 dark:text-white"
+              >
+                {meetings.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.reportId} — {m.title} ({m.verificationStatus || "DRAFT"})
+                  </option>
+                ))}
+              </select>
+              {isVerificationLocked && (
+                <div className="flex items-center gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                  <Lock className="h-4 w-4 shrink-0" />
+                  <span>
+                    Verification Form is currently <strong>{selectedMeeting?.verificationStatus}</strong> and locked for editing.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Progress indicator */}
         <div className="flex items-center justify-between bg-white dark:bg-slate-900 rounded-xl p-3 sm:p-4 shadow-sm border border-slate-100 dark:border-slate-800 overflow-x-auto no-scrollbar">
           {stepsList.map((s, idx) => (
             <React.Fragment key={s.num}>
@@ -733,7 +876,7 @@ export default function VerificationPage() {
           )}
 
           {/* Navigation Buttons */}
-          <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-xl p-3 sm:p-4 shadow-sm">
+          <div className="sticky-action-bar flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center shadow-sm">
             <button
               type="button"
               onClick={prevStep}
@@ -758,7 +901,7 @@ export default function VerificationPage() {
                 <button
                   type="button"
                   onClick={handleSubmit((d) => saveVerification(d, false))}
-                  disabled={saving || submitting}
+                  disabled={saving || submitting || isVerificationLocked}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50 cursor-pointer shadow-xs min-h-11"
                 >
                   <Save className="h-4 w-4" />
@@ -767,7 +910,7 @@ export default function VerificationPage() {
                 <button
                   type="button"
                   onClick={handleSubmit((d) => saveVerification(d, true))}
-                  disabled={saving || submitting}
+                  disabled={saving || submitting || isVerificationLocked}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white transition-all shadow-md active:scale-[0.97] disabled:opacity-50 cursor-pointer min-h-11"
                 >
                   <CheckCircle className="h-4 w-4" />
@@ -777,7 +920,25 @@ export default function VerificationPage() {
             )}
           </div>
         </form>
+          </>
+        )}
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function VerificationPage() {
+  return (
+    <Suspense
+      fallback={
+        <DashboardLayout>
+          <div className="p-8 flex items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-sky-600" />
+          </div>
+        </DashboardLayout>
+      }
+    >
+      <VerificationFormContent />
+    </Suspense>
   );
 }

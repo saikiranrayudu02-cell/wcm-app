@@ -150,10 +150,10 @@ export async function PUT(
     if (validated.email !== undefined && validated.email) updateData.email = validated.email;
 
     // Geographic update validation
-    if (validated.stateId || validated.zoneId || validated.districtId) {
-      const stateId = validated.stateId || existingUser.stateId;
-      const zoneId = validated.zoneId || existingUser.zoneId;
-      const districtId = validated.districtId || existingUser.districtId;
+    if (validated.stateId !== undefined || validated.zoneId !== undefined || validated.districtId !== undefined) {
+      const stateId = validated.stateId !== undefined ? validated.stateId : existingUser.stateId;
+      const zoneId = validated.zoneId !== undefined ? validated.zoneId : existingUser.zoneId;
+      const districtId = validated.districtId !== undefined ? validated.districtId : existingUser.districtId;
 
       if (stateId) {
         const validation = await validateHierarchyScope(stateId, zoneId, districtId);
@@ -163,17 +163,11 @@ export async function PUT(
 
         updateData.stateId = stateId;
         updateData.state = validation.state?.name || existingUser.state;
-
-        if (zoneId) {
-          updateData.zoneId = zoneId;
-          updateData.zone = validation.zone?.name || existingUser.zone;
-        }
-
-        if (districtId) {
-          updateData.districtId = districtId;
-          updateData.district = validation.district?.name || existingUser.district;
-          updateData.part = validation.district?.name || existingUser.part;
-        }
+        updateData.zoneId = zoneId || null;
+        updateData.zone = validation.zone?.name || null;
+        updateData.districtId = districtId || null;
+        updateData.district = validation.district?.name || null;
+        updateData.part = validation.district?.name || validation.zone?.name || existingUser.part;
 
         // If coordinator's zone changed, re-evaluate parent Zonal Leader
         if (existingUser.role === "COORDINATOR" && zoneId && zoneId !== existingUser.zoneId) {

@@ -629,7 +629,7 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
       )}
 
       {/* Meeting Review Modal to inspect all complete fields */}
-      {showReviewModal && selectedMeetingId && (
+      {showReviewModal && selectedMeetingId && role !== "COORDINATOR" && (
         <MeetingReviewModal
           isOpen={showReviewModal}
           onClose={() => {
@@ -637,7 +637,7 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
             setSelectedMeetingId(null);
           }}
           reportId={selectedMeetingId}
-          role={role === "COORDINATOR" ? "ZONE_LEADER" : role}
+          role={role}
           username={user?.username || "Viewer"}
           onUpdated={fetchSummaryData}
         />

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MediaViewer } from "@/components/media-viewer";
+import { AppPageHeader } from "@/components/ui/app-primitives";
 
 export default function PreviousMeetingsPage() {
   const router = useRouter();
@@ -160,51 +161,36 @@ export default function PreviousMeetingsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/40 pb-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20 shadow-xs">
-                <History className="h-6 w-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                    Previous Meeting Preview
-                  </h1>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
-                    Person-Wise History
-                  </span>
-                </div>
-                <p className="text-xs text-foreground/50 font-medium">
-                  Track every outreach meeting arranged or referred by a specific person and access their complete Verification, Attendance, and Evaluation forms.
-                </p>
-              </div>
+        <AppPageHeader
+          title="Previous Meetings"
+          subtitle="Person-wise meeting history and reports"
+          icon={<History className="h-4.5 w-4.5" />}
+          actions={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedPersonId) fetchPersonHistory(selectedPersonId);
+                }}
+                disabled={loadingPerson}
+                aria-label="Refresh"
+                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${loadingPerson ? "animate-spin text-primary" : ""}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/admin/calendar")}
+                className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-all cursor-pointer shadow-xs"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>Calendar</span>
+              </button>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => {
-                if (selectedPersonId) fetchPersonHistory(selectedPersonId);
-              }}
-              disabled={loadingPerson}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/70 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingPerson ? "animate-spin text-primary" : ""}`} />
-              Refresh
-            </button>
-            <button
-              onClick={() => router.push("/admin/calendar")}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold tracking-wide transition-all cursor-pointer shadow-md hover:opacity-95"
-              style={{ background: "var(--gradient-accent)" }}
-            >
-              <Calendar className="h-4 w-4" />
-              View Calendar
-            </button>
-          </div>
-        </div>
+          }
+        />
 
         {/* Search Bar (Section 3) */}
         <div className="p-4 rounded-2xl border border-border/50 glass-card space-y-3">
@@ -535,8 +521,11 @@ export default function PreviousMeetingsPage() {
 
         {/* 3. COMPLETE FORM HISTORY MODAL (Section 5) */}
         {activeMeetingId && (
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-fadeIn">
-            <div className="bg-card text-foreground rounded-3xl border border-border/60 shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-scaleUp">
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-5 animate-fadeIn">
+            <div className="bg-card text-foreground rounded-t-3xl sm:rounded-3xl border-t sm:border border-border/60 shadow-2xl max-w-4xl w-full max-h-[92dvh] flex flex-col overflow-hidden animate-sheetSlideUp sm:animate-scaleUp pb-[var(--sab)] sm:pb-0">
+              <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0 bg-accent/20">
+                <div className="h-1.5 w-11 rounded-full bg-border-elevated" />
+              </div>
               {/* Modal Header */}
               <div className="p-4 sm:p-6 border-b border-border/40 flex items-center justify-between gap-4 bg-accent/20 shrink-0">
                 <div className="flex items-center gap-3">
@@ -888,8 +877,9 @@ export default function PreviousMeetingsPage() {
 
         {/* 4. EDIT PERSON DETAILS MODAL (Section 8) */}
         {editModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-card text-foreground rounded-3xl border border-border/60 shadow-2xl max-w-md w-full p-6 space-y-4 animate-scaleUp">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn">
+            <div className="bg-card text-foreground rounded-t-3xl sm:rounded-3xl border-t sm:border border-border/60 shadow-2xl max-w-md w-full p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 space-y-4 animate-sheetSlideUp sm:animate-scaleUp">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-border-elevated mx-auto -mt-1 mb-2" />
               <div className="flex items-center justify-between border-b border-border/40 pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-primary/10 text-primary">

@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import { formatRoleBadge, formatRoleName } from "@/lib/translations";
 import { MeetingAssignmentHistoryModal } from "@/components/meeting-assignment-history-modal";
+import { AppPageHeader, AppSegmentedTabs } from "@/components/ui/app-primitives";
 
 export default function AdminMeetingsPage() {
   return (
@@ -40,8 +41,15 @@ function AdminMeetingsContent() {
   // Create Meeting Form State
   const [meetingDate, setMeetingDate] = useState("");
   const [organizerName, setOrganizerName] = useState("");
+  const [organizerPhone, setOrganizerPhone] = useState("");
+  const [villagePlace, setVillagePlace] = useState("");
+  const [meetingSession, setMeetingSession] = useState<"Morning" | "Afternoon" | "Evening">("Morning");
+  const [travelMode, setTravelMode] = useState("Car");
   const [selectedState, setSelectedState] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [dateOccupancy, setDateOccupancy] = useState<{ activeCount: number; holdCount: number; activeNames: string[] } | null>(null);
+  const [holdIfOccupied, setHoldIfOccupied] = useState(false);
+  const [prevPersons, setPrevPersons] = useState<any[]>([]);
   const [selectedLeaderId, setSelectedLeaderId] = useState("");
   const [assignmentRemarks, setAssignmentRemarks] = useState("");
   const [submittingAssignment, setSubmittingAssignment] = useState(false);
@@ -85,6 +93,61 @@ function AdminMeetingsContent() {
       setLoadingGeos(false);
     }
   };
+
+  // Check date occupancy whenever meetingDate changes
+  useEffect(() => {
+    setHoldIfOccupied(false);
+    if (!meetingDate) {
+      setDateOccupancy(null);
+      return;
+    }
+    let cancelled = false;
+    const checkDate = async () => {
+      try {
+        const res = await fetch(`/api/admin/bookings?date=${encodeURIComponent(meetingDate)}`);
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          const list = data.bookings || [];
+          const active = list.filter((b: any) =>
+            ["CONFIRMED", "WORK_IN_PROGRESS", "COMPLETED"].includes(b.status)
+          );
+          const holds = list.filter((b: any) => b.status === "ON_HOLD");
+          setDateOccupancy({
+            activeCount: active.length,
+            holdCount: holds.length,
+            activeNames: active.map((b: any) => `${b.clientName} (${b.status.replace(/_/g, " ")})`),
+          });
+        }
+      } catch {
+        // ignore transient error
+      }
+    };
+    checkDate();
+    return () => {
+      cancelled = true;
+    };
+  }, [meetingDate]);
+
+  // Previous Meeting Preview lookup by Convener Name or Phone
+  useEffect(() => {
+    const query = organizerPhone.trim().length >= 4 ? organizerPhone.trim() : organizerName.trim();
+    if (query.length < 2) {
+      setPrevPersons([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/admin/persons?search=${encodeURIComponent(query)}&limit=5`);
+        if (res.ok) {
+          const data = await res.json();
+          setPrevPersons(data.persons || []);
+        }
+      } catch {
+        // ignore
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [organizerName, organizerPhone]);
 
   // When selectedState changes, load corresponding districts
   useEffect(() => {
@@ -166,7 +229,7 @@ function AdminMeetingsContent() {
   };
 
   const handleCreateAndAssignMeeting = async () => {
-    if (!meetingDate || !organizerName.trim() || !selectedState || !selectedDistrict || !selectedLeaderId) {
+    if (!meetingDate || !organizerName.trim() || !selectedState || !selectedDistrict || (!holdIfOccupied && !selectedLeaderId)) {
       toast.error("Please fill in all required meeting fields and select an eligible leader.");
       return;
     }
@@ -179,10 +242,15 @@ function AdminMeetingsContent() {
         body: JSON.stringify({
           meetingDate,
           organizerName: organizerName.trim(),
+          organizerPhone: organizerPhone.trim() || null,
+          villagePlace: villagePlace.trim() || null,
+          meetingSession,
+          travelMode,
           state: selectedState,
           district: selectedDistrict,
-          leaderId: selectedLeaderId,
+          leaderId: selectedLeaderId || eligibleLeaders[0]?.id,
           remarks: assignmentRemarks.trim() || undefined,
+          holdIfOccupied,
         }),
       });
 
@@ -192,6 +260,11 @@ function AdminMeetingsContent() {
         // Reset form
         setMeetingDate("");
         setOrganizerName("");
+        setOrganizerPhone("");
+        setVillagePlace("");
+        setMeetingSession("Morning");
+        setTravelMode("Car");
+        setHoldIfOccupied(false);
         setSelectedState("");
         setSelectedDistrict("");
         setSelectedLeaderId("");
@@ -199,7 +272,7 @@ function AdminMeetingsContent() {
         setShowConfirmModal(false);
         // Refresh list
         fetchMeetings();
-        setActiveTab("assignments");
+        setActiveTab(data.placedOnHold ? "create" : "assignments");
       } else {
         toast.error(data.error || "Failed to create meeting");
       }
@@ -258,49 +331,23 @@ function AdminMeetingsContent() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 animate-fadeIn text-left pb-16">
+      <div className="space-y-4 animate-fadeIn text-left pb-16">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                <Calendar className="h-5 w-5" />
-              </span>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white uppercase tracking-wider">
-                Meeting Management
-              </h1>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-1">
-              Admin-controlled meeting creation, automatic regional leader discovery, and end-to-end assignment workflow.
-            </p>
-          </div>
+        <AppPageHeader
+          title="Meetings"
+          subtitle="Create official meetings and assign to regional leaders"
+          icon={<Calendar className="h-4.5 w-4.5" />}
+        />
 
-          {/* Tab Selector */}
-          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 shrink-0">
-            <button
-              onClick={() => setActiveTab("create")}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                activeTab === "create"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Create Meeting
-            </button>
-            <button
-              onClick={() => setActiveTab("assignments")}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                activeTab === "assignments"
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Assignments & Overview
-            </button>
-          </div>
-        </div>
+        {/* Tab Selector */}
+        <AppSegmentedTabs
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as "create" | "assignments")}
+          tabs={[
+            { id: "create", label: "Create Meeting", icon: <Plus className="h-3.5 w-3.5" /> },
+            { id: "assignments", label: "Assignments", icon: <Users className="h-3.5 w-3.5" /> },
+          ]}
+        />
 
         {/* TAB 1: CREATE MEETING */}
         {activeTab === "create" && (
@@ -333,6 +380,29 @@ function AdminMeetingsContent() {
                   />
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1">Standard application calendar date</p>
+                {dateOccupancy && dateOccupancy.activeCount > 0 && (
+                  <div className="mt-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                    <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300 font-semibold">
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                      <div>
+                        <p>
+                          Date occupied ({dateOccupancy.activeCount} active
+                          {dateOccupancy.holdCount > 0 ? `, +${dateOccupancy.holdCount} hold requests` : ""}):{" "}
+                          {dateOccupancy.activeNames.join(", ")}
+                        </p>
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={holdIfOccupied}
+                        onChange={(e) => setHoldIfOccupied(e.target.checked)}
+                        className="rounded border-amber-500 text-amber-600 focus:ring-amber-500"
+                      />
+                      Place this request on the Hold / Waiting List instead
+                    </label>
+                  </div>
+                )}
               </div>
 
               {/* Required Field 2: Name (Organizer) */}
@@ -354,6 +424,92 @@ function AdminMeetingsContent() {
                   Name of the person arranging or organizing the meeting (Convener).
                 </p>
               </div>
+
+              {/* Convener Phone & Previous Meeting Preview */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Convener Phone
+                  </label>
+                  <input
+                    type="tel"
+                    value={organizerPhone}
+                    onChange={(e) => setOrganizerPhone(e.target.value)}
+                    placeholder="e.g. 9876543210"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-semibold placeholder-slate-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Village / Place
+                  </label>
+                  <input
+                    type="text"
+                    value={villagePlace}
+                    onChange={(e) => setVillagePlace(e.target.value)}
+                    placeholder="e.g. Amalapuram"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-semibold placeholder-slate-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Session
+                  </label>
+                  <select
+                    value={meetingSession}
+                    onChange={(e) => setMeetingSession(e.target.value as any)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-semibold"
+                  >
+                    <option value="Morning">Morning</option>
+                    <option value="Afternoon">Afternoon</option>
+                    <option value="Evening">Evening</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                    Travel Mode
+                  </label>
+                  <select
+                    value={travelMode}
+                    onChange={(e) => setTravelMode(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-semibold"
+                  >
+                    <option value="Car">Car</option>
+                    <option value="Bus">Bus</option>
+                    <option value="Train">Train</option>
+                    <option value="Flight">Flight</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              {prevPersons.length > 0 && (
+                <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                      Previous Meeting Preview ({prevPersons.length} match{prevPersons.length > 1 ? "es" : ""})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => router.push("/admin/previous-meetings")}
+                      className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      Open History →
+                    </button>
+                  </div>
+                  {prevPersons.slice(0, 3).map((p) => (
+                    <div key={p.id} className="text-xs text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                      <span className="font-semibold">{p.name}{p.phoneNumber ? ` (${p.phoneNumber})` : ""}</span>
+                      <span className="font-mono text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                        {p.totalMeetings} past meeting{p.totalMeetings === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Required Field 3: State */}
               <div>
@@ -849,8 +1005,9 @@ function AdminMeetingsContent() {
 
         {/* Confirmation Modal before Final Assignment */}
         {showConfirmModal && selectedLeader && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
-            <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-white space-y-4 text-left animate-modal">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+            <div className="relative w-full max-w-md bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 shadow-2xl text-white space-y-4 text-left animate-sheetSlideUp sm:animate-modal">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-700 mx-auto -mt-1 mb-2" />
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 className="text-sm font-black uppercase tracking-wider text-white">
                   Confirm Meeting Assignment

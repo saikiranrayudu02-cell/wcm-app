@@ -8,11 +8,13 @@ import {
   PhoneCall, PhoneForwarded, RefreshCw, Play, Pause, 
   Volume2, MessageSquare, CheckCircle2, Clock, AlertCircle, 
   X, Search, Filter, History, RotateCcw, Sparkles, Building, 
-  Phone, Users, User, Calendar, ExternalLink, PhoneMissed, PhoneOff, Lock
+  Phone, Users, User, Calendar, ExternalLink, PhoneMissed, PhoneOff, Lock, SlidersHorizontal
 } from "lucide-react";
 import { toast } from "sonner";
 import { GeographicFilterBar, GeographicFilterState } from "@/components/geographic-filter-bar";
 import { CallAudioPlayer } from "@/components/call-audio-player";
+import { CardListSkeleton } from "@/components/ui/skeleton";
+import { AppBottomSheet, AppPageHeader } from "@/components/ui/app-primitives";
 
 export default function CallingCenterPage() {
   const router = useRouter();
@@ -39,6 +41,7 @@ export default function CallingCenterPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [geoFilters, setGeoFilters] = useState<GeographicFilterState>({});
+  const [showGeoFilterSheet, setShowGeoFilterSheet] = useState(false);
 
   const loadData = async (filters: GeographicFilterState = geoFilters) => {
     setLoading(true);
@@ -78,11 +81,11 @@ export default function CallingCenterPage() {
   };
 
   useEffect(() => {
-    loadData();
-    // Auto-refresh poll every 20s for active calls
-    const interval = setInterval(loadData, 20000);
+    loadData(geoFilters);
+    // Auto-refresh poll every 20s for active calls preserving active geoFilters
+    const interval = setInterval(() => loadData(geoFilters), 20000);
     return () => clearInterval(interval);
-  }, []);
+  }, [geoFilters]);
 
   const handleSyncWithProvider = async () => {
     setSyncing(true);
@@ -243,135 +246,133 @@ export default function CallingCenterPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/40 pb-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20 shadow-xs">
-                <PhoneCall className="h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                  AI Calling Center
-                </h1>
-                <p className="text-xs text-foreground/50 font-medium">
-                  Autonomous outbound voice outreach powered by OmniDimension AI (Telugu & English).
-                </p>
-              </div>
+        <AppPageHeader
+          title="AI Calling Center"
+          subtitle="Outbound voice confirmations (Telugu & English)"
+          icon={<PhoneCall className="h-4.5 w-4.5" />}
+          actions={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSyncWithProvider}
+                disabled={syncing || loading}
+                aria-label="Sync Logs"
+                title="Synchronize real-time call durations and recordings"
+                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin text-primary" : ""}`} />
+              </button>
+              <button
+                type="button"
+                onClick={handleDispatchCampaign}
+                disabled={campaignRunning || loading}
+                className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-all cursor-pointer shadow-xs disabled:opacity-50"
+                title="Dispatch outbound AI voice call to all eligible contacts"
+              >
+                <PhoneForwarded className={`h-3.5 w-3.5 ${campaignRunning ? "animate-spin" : ""}`} />
+                <span>{campaignRunning ? "Running..." : "Dispatch"}</span>
+              </button>
             </div>
+          }
+        />
+
+        {/* Compact Metrics Overview */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          <div className="px-3 py-2 rounded-xl border border-border/70 bg-card">
+            <span className="text-[11px] font-medium text-muted-foreground block truncate">Eligible</span>
+            <p className="text-lg font-semibold text-foreground">{totalEligible}</p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              onClick={handleDispatchCampaign}
-              disabled={campaignRunning || loading}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all cursor-pointer shadow-xs disabled:opacity-50"
-              title="Dispatch outbound AI voice call to all eligible, non-locked contacts in this geographical scope"
-            >
-              <PhoneForwarded className={`h-3.5 w-3.5 ${campaignRunning ? "animate-spin" : ""}`} />
-              {campaignRunning ? "Running Campaign..." : "Dispatch Campaign"}
-            </button>
-            <button
-              onClick={handleSyncWithProvider}
-              disabled={syncing || loading}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/70 text-xs font-bold transition-all cursor-pointer shadow-2xs disabled:opacity-50"
-              title="Synchronize real-time call durations and recordings from OmniDimension"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin text-primary" : ""}`} />
-              {syncing ? "Syncing..." : "Sync Logs"}
-            </button>
-            <button
-              onClick={() => router.push("/admin/completed-verifications")}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold transition-all cursor-pointer"
-            >
-              Completed Verifications
-            </button>
-          </div>
-        </div>
-
-        {/* Hierarchical Geographic Dependent Filter Bar */}
-        <GeographicFilterBar onFilterChange={handleGeoFilterChange} />
-
-        {/* Metrics Overview */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-          <div className="p-4 rounded-2xl border border-border/50 glass-card">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/50 block mb-1">
-              Eligible Contacts
-            </span>
-            <p className="text-2xl font-black text-foreground">{totalEligible}</p>
-            <span className="text-[9px] text-foreground/40 font-semibold">From completed sheets</span>
+          <div className="px-3 py-2 rounded-xl border border-border/70 bg-card">
+            <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 block truncate">Dispatched</span>
+            <p className="text-lg font-semibold text-indigo-600 dark:text-indigo-400">{callsDispatched}</p>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border/50 glass-card">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/50 block mb-1">
-              Calls Dispatched
-            </span>
-            <p className="text-2xl font-black text-indigo-500 dark:text-indigo-400">{callsDispatched}</p>
-            <span className="text-[9px] text-foreground/40 font-semibold">Total call attempts</span>
+          <div className="px-3 py-2 rounded-xl border border-border/70 bg-card">
+            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 block truncate">Answered</span>
+            <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">{callsCompleted}</p>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border/50 glass-card">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/50 block mb-1">
-              Calls Answered
-            </span>
-            <p className="text-2xl font-black text-emerald-500 dark:text-emerald-400">{callsCompleted}</p>
-            <span className="text-[9px] text-foreground/40 font-semibold">Verified conversations</span>
+          <div className="px-3 py-2 rounded-xl border border-border/70 bg-card">
+            <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400 block truncate">Dialing</span>
+            <p className="text-lg font-semibold text-blue-600 dark:text-blue-400">{callsActive}</p>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border/50 glass-card">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/50 block mb-1">
-              Active / Dialing
-            </span>
-            <p className="text-2xl font-black text-blue-500 dark:text-blue-400">{callsActive}</p>
-            <span className="text-[9px] text-foreground/40 font-semibold">In flight now</span>
+          <div className="px-3 py-2 rounded-xl border border-border/70 bg-card">
+            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 block truncate">Locked</span>
+            <p className="text-lg font-semibold text-emerald-700 dark:text-emerald-300">{callsLocked}</p>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border/50 glass-card">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/50 block mb-1">
-              Answered & Locked
-            </span>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-300">{callsLocked}</p>
-            <span className="text-[9px] text-emerald-600/70 dark:text-emerald-400/70 font-semibold">Protected from re-call</span>
-          </div>
-
-          <div className="p-4 rounded-2xl border border-border/50 glass-card">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-foreground/50 block mb-1">
-              Failed / Busy
-            </span>
-            <p className="text-2xl font-black text-amber-500 dark:text-amber-400">{callsFailed}</p>
-            <span className="text-[9px] text-foreground/40 font-semibold">Eligible for retry</span>
+          <div className="px-3 py-2 rounded-xl border border-border/70 bg-card">
+            <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 block truncate">Failed / Retry</span>
+            <p className="text-lg font-semibold text-amber-600 dark:text-amber-400">{callsFailed}</p>
           </div>
         </div>
 
-        {/* Search & Filter Toolbar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 sm:p-4 rounded-2xl border border-border/50 glass-card">
+        {/* Search, Status & Geographic Filter Sheet Trigger */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search contacts, churches, phone numbers, or report IDs..."
-              className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-border/50 bg-background/80 text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-primary/40"
+              placeholder="Search contacts, churches, phone..."
+              className="w-full h-11 pl-9 pr-3 text-sm rounded-xl border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </div>
 
           <div className="flex items-center gap-2">
-            <Filter className="h-3.5 w-3.5 text-foreground/40 shrink-0" />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 text-xs font-bold rounded-xl border border-border/50 bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+              aria-label="Filter contacts by call status"
+              className="flex-1 sm:flex-initial h-11 px-3 text-xs font-semibold rounded-xl border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
             >
               <option value="ALL">All Contacts</option>
               <option value="NOT_CALLED">Not Called Yet</option>
               <option value="ACTIVE">Dialing / Active</option>
               <option value="COMPLETED">Completed</option>
+              <option value="LOCKED">Locked (Answered)</option>
               <option value="FAILED_BUSY">Failed / Busy / No Answer</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setShowGeoFilterSheet(true)}
+              className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-border bg-card hover:bg-accent text-xs font-semibold text-foreground cursor-pointer shrink-0"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-primary" />
+              <span>Region</span>
+              {[geoFilters.state, geoFilters.zone, geoFilters.district, geoFilters.part].filter(Boolean).length > 0 && (
+                <span className="h-5 min-w-5 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold flex items-center justify-center">
+                  {[geoFilters.state, geoFilters.zone, geoFilters.district, geoFilters.part].filter(Boolean).length}
+                </span>
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Geographic Filter Bottom Sheet */}
+        <AppBottomSheet
+          open={showGeoFilterSheet}
+          onClose={() => setShowGeoFilterSheet(false)}
+          title="Filter by Geographic Region"
+          subtitle="Narrow eligible contacts by State, Zone, District, or Part"
+          footer={
+            <button
+              type="button"
+              onClick={() => setShowGeoFilterSheet(false)}
+              className="w-full h-11 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 cursor-pointer"
+            >
+              Apply Region Filters ({filteredVerifications.length})
+            </button>
+          }
+        >
+          <GeographicFilterBar onFilterChange={handleGeoFilterChange} />
+        </AppBottomSheet>
 
         {/* Main Content Layout: Contact Cards + Call Details / History */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -388,10 +389,7 @@ export default function CallingCenterPage() {
             </div>
 
             {loading ? (
-              <div className="p-12 text-center text-foreground/40 font-medium rounded-2xl border border-border/40 glass-card">
-                <div className="h-7 w-7 rounded-full border-2 border-primary/30 border-t-primary animate-spin mx-auto mb-3" />
-                <span className="text-xs uppercase font-bold tracking-wider">Loading Contacts...</span>
-              </div>
+              <CardListSkeleton count={4} />
             ) : filteredVerifications.length === 0 ? (
               <div className="p-12 text-center text-foreground/40 font-medium italic rounded-2xl border border-border/40 glass-card">
                 No verified contacts matching the current filter.
@@ -464,7 +462,20 @@ export default function CallingCenterPage() {
                       </div>
 
                       {/* Right: Call Status & Action Button */}
-                      <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-center flex-wrap gap-2 shrink-0">
+                        {v.formattedPhone && (
+                          <a
+                            href={`https://wa.me/${String(v.formattedPhone).replace(/\D/g, "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="p-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 active:scale-95 transition-all"
+                            title="WhatsApp"
+                            aria-label="WhatsApp"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                          </a>
+                        )}
                         {/* Status badge */}
                         {v.isCallLocked ? (
                           <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
@@ -704,7 +715,7 @@ export default function CallingCenterPage() {
                   </span>
                   <button
                     onClick={() => handleRetryCall(selectedCall.id)}
-                    disabled={retryingId === selectedCall.id}
+                    disabled={retryingId === selectedCall.id || selectedCall.status === "COMPLETED"}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/60 hover:bg-accent text-xs font-bold text-foreground cursor-pointer disabled:opacity-50"
                   >
                     <RotateCcw className={`h-3 w-3 ${retryingId === selectedCall.id ? "animate-spin" : ""}`} />
@@ -718,8 +729,9 @@ export default function CallingCenterPage() {
 
         {/* Modal: Dispatch AI Call Confirmation */}
         {callModalRecord && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-            <div className="relative w-full max-w-md rounded-3xl bg-card border border-border/50 p-6 shadow-2xl text-left">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+            <div className="relative w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-card border-t sm:border border-border/50 p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 shadow-2xl text-left animate-sheetSlideUp sm:animate-modal">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-border-elevated mx-auto -mt-1 mb-3" />
               <div className="flex items-center gap-3 mb-4">
                 <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20">
                   <PhoneCall className="h-6 w-6" />

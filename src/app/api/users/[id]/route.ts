@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 
@@ -22,16 +21,11 @@ export async function GET(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
     const { id: userId } = await props.params;
-    const sessionUser = session.user as any;
+    const sessionUser = authRes.user;
     const sessionRole = sessionUser.role;
 
     const user: any = await prisma.user.findUnique({
@@ -45,7 +39,11 @@ export async function GET(
         role: true,
         state: true,
         zone: true,
+        district: true,
         part: true,
+        parentZonalLeaderId: true,
+        stateRef: { select: { name: true } },
+        districtRef: { select: { name: true } },
         image: true,
         createdAt: true,
         meetingReports: {
@@ -105,21 +103,11 @@ export async function PUT(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    console.log("PUT /api/users/[id] - Session User:", session?.user);
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
+    const sessionUser = authRes.user;
     const sessionRole = sessionUser.role;
-    if (sessionRole !== "ADMIN" && sessionRole !== "STATE_LEADER" && sessionRole !== "ZONE_LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const { id: userId } = await props.params;
     const body = await request.json();
@@ -202,19 +190,11 @@ export async function DELETE(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
+    const sessionUser = authRes.user;
     const sessionRole = sessionUser.role;
-    if (sessionRole !== "ADMIN" && sessionRole !== "STATE_LEADER" && sessionRole !== "ZONE_LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const { id: userId } = await props.params;
 

@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -13,15 +11,10 @@ export async function GET(
   try {
     const { id: meetingId } = await params;
 
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, id: userId, state: userState, zone: userZone } = session.user as any;
+    const { role, id: userId, state: userState, zone: userZone } = authRes.user;
 
     const meeting = await prisma.meeting.findUnique({
       where: { id: meetingId },
@@ -39,34 +32,37 @@ export async function GET(
       );
     }
 
-    // Find coordinators belonging to the meeting's state/zone or leader's jurisdiction
-    const stateVariations = [
-      meeting.state,
-      meeting.state.toLowerCase() === "andhra pradesh" ? "AP" : "Andhra Pradesh",
-    ];
+    // Find active coordinators belonging to the meeting's state/district or leader's jurisdiction
+    const stateVariations =
+      meeting.state.toLowerCase() === "andhra pradesh"
+        ? [meeting.state, "AP"]
+        : [meeting.state];
 
-    const conditions: any[] = [
-      { state: { in: stateVariations, mode: "insensitive" } },
-      { zone: { equals: "Zone 3", mode: "insensitive" } },
-    ];
+    const whereClause: any = {
+      role: "COORDINATOR",
+      isActive: true,
+    };
 
-    if (meeting.district) {
-      conditions.push({ part: { contains: meeting.district, mode: "insensitive" } });
-    }
-
-    if (userState && typeof userState === "string") {
-      conditions.push({ state: { equals: userState, mode: "insensitive" } });
-    }
-
-    if (userZone && typeof userZone === "string") {
-      conditions.push({ zone: { equals: userZone, mode: "insensitive" } });
+    if (role === "ZONE_LEADER") {
+      whereClause.OR = [
+        { parentZonalLeaderId: userId },
+        ...(userZone ? [{ zone: { equals: userZone, mode: "insensitive" } }] : []),
+      ];
+    } else if (role === "STATE_LEADER" && userState) {
+      whereClause.state = { equals: userState, mode: "insensitive" };
+    } else {
+      const conditions: any[] = [
+        { state: { in: stateVariations, mode: "insensitive" } },
+      ];
+      if (meeting.district) {
+        conditions.push({ district: { equals: meeting.district, mode: "insensitive" } });
+        conditions.push({ part: { contains: meeting.district, mode: "insensitive" } });
+      }
+      whereClause.OR = conditions;
     }
 
     const coordinators = await prisma.user.findMany({
-      where: {
-        role: "COORDINATOR",
-        OR: conditions,
-      },
+      where: whereClause,
       select: {
         id: true,
         name: true,
@@ -75,6 +71,7 @@ export async function GET(
         state: true,
         part: true,
         zone: true,
+        district: true,
         email: true,
       },
       orderBy: { name: "asc" },

@@ -33,11 +33,7 @@ export async function GET(request: Request) {
     const filterPart = searchParams.get("part") || undefined;
 
     const whereClause: any = {
-      OR: [
-        { status: "COMPLETED" },
-        { meetingReport: { status: "APPROVED" } },
-        { approvedAt: { not: null } },
-      ],
+      status: "COMPLETED",
       ...(filterState ? { state: filterState } : {}),
       ...(filterZone ? { zone: filterZone } : {}),
       ...(filterDistrict ? { district: filterDistrict } : {}),

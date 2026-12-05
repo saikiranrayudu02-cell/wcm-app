@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 
@@ -20,18 +19,9 @@ export async function POST(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    if (sessionUser.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const { id: targetUserId } = await props.params;
     const body = await request.json();
@@ -54,10 +44,14 @@ export async function POST(
         data: { passwordHash: passwordHash },
       });
 
-      // 2. Update Better Auth account password
+      // 2. Update Better Auth account password & revoke active sessions
       await tx.account.updateMany({
         where: { userId: targetUserId, providerId: "credential" },
         data: { password: passwordHash },
+      });
+
+      await tx.session.deleteMany({
+        where: { userId: targetUserId },
       });
 
       // 3. Log audit event

@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { syncBookingForVerification } from "@/lib/booking-sync";
 
 export async function POST(
   request: Request,
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ZONE_LEADER", "STATE_LEADER", "ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const { id: reportId } = await props.params;
     const body = await request.json();
@@ -42,6 +38,7 @@ export async function POST(
         verificationSheet: true,
         attendanceRecord: true,
         afterMeetingReport: true,
+        meetingAssignment: true,
       },
     });
 
@@ -49,7 +46,7 @@ export async function POST(
       return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
     }
 
-    const { role } = session.user;
+    const { role } = sessionUser;
 
     // Get the current form record and status
     let currentFormRecord: any = null;
@@ -81,7 +78,12 @@ export async function POST(
     let auditDetails = "";
 
     if (role === "ZONE_LEADER") {
-      const isSameZone = Boolean(session.user.zone && (report.leader.zone === session.user.zone || report.verificationSheet?.zone === session.user.zone));
+      const isSameZone = Boolean(
+        (sessionUser.zoneId && report.leader.zoneId === sessionUser.zoneId) ||
+          (sessionUser.zone &&
+            (report.leader.zone === sessionUser.zone ||
+              report.verificationSheet?.zone === sessionUser.zone))
+      );
       if (!isSameZone) {
         return NextResponse.json({ error: "Forbidden: You can only review meetings within your zone." }, { status: 403 });
       }
@@ -95,14 +97,19 @@ export async function POST(
       if (normalizedAction === "FORWARD" || normalizedAction === "APPROVE") {
         nextFormStatus = "FORWARDED_TO_STATE";
         auditAction = `${targetFormKey}_FORWARDED_TO_STATE`;
-        auditDetails = `Zonal Leader ${session.user.username} reviewed and forwarded ${targetFormKey} Form to State Leader.`;
+        auditDetails = `Zonal Leader ${sessionUser.username} reviewed and forwarded ${targetFormKey} Form to State Leader.`;
       } else {
         nextFormStatus = "REJECTED";
         auditAction = `${targetFormKey}_REJECTED`;
-        auditDetails = `Zonal Leader ${session.user.username} rejected ${targetFormKey} Form: "${comment}"`;
+        auditDetails = `Zonal Leader ${sessionUser.username} rejected ${targetFormKey} Form: "${comment}"`;
       }
     } else if (role === "STATE_LEADER") {
-      const isSameState = Boolean(session.user.state && (report.leader.state === session.user.state || report.verificationSheet?.state === session.user.state));
+      const isSameState = Boolean(
+        (sessionUser.stateId && report.leader.stateId === sessionUser.stateId) ||
+          (sessionUser.state &&
+            (report.leader.state === sessionUser.state ||
+              report.verificationSheet?.state === sessionUser.state))
+      );
       if (!isSameState) {
         return NextResponse.json({ error: "Forbidden: You can only review meetings within your state." }, { status: 403 });
       }
@@ -116,22 +123,26 @@ export async function POST(
       if (normalizedAction === "FORWARD" || normalizedAction === "APPROVE") {
         nextFormStatus = "FORWARDED_TO_ADMIN";
         auditAction = `${targetFormKey}_FORWARDED_TO_ADMIN`;
-        auditDetails = `State Leader ${session.user.username} reviewed and forwarded ${targetFormKey} Form to Admin.`;
+        auditDetails = `State Leader ${sessionUser.username} reviewed and forwarded ${targetFormKey} Form to Admin.`;
       } else {
         nextFormStatus = "REJECTED";
         auditAction = `${targetFormKey}_REJECTED`;
-        auditDetails = `State Leader ${session.user.username} rejected ${targetFormKey} Form: "${comment}"`;
+        auditDetails = `State Leader ${sessionUser.username} rejected ${targetFormKey} Form: "${comment}"`;
       }
     } else if (role === "ADMIN") {
-      // Admin can review forms waiting for admin, or directly if needed
+      if (currentFormStatus !== "FORWARDED_TO_ADMIN") {
+        return NextResponse.json({
+          error: `Forbidden: Admin can only review forms after Zone Leader and State Leader reviews are completed (FORWARDED_TO_ADMIN). Current status is ${currentFormStatus}.`,
+        }, { status: 403 });
+      }
       if (normalizedAction === "APPROVE" || normalizedAction === "FORWARD") {
         nextFormStatus = "COMPLETED";
         auditAction = `${targetFormKey}_COMPLETED`;
-        auditDetails = `Admin ${session.user.username} gave final approval to ${targetFormKey} Form. Marked COMPLETED.`;
+        auditDetails = `Admin ${sessionUser.username} gave final approval to ${targetFormKey} Form. Marked COMPLETED.`;
       } else {
         nextFormStatus = "REJECTED";
         auditAction = `${targetFormKey}_REJECTED`;
-        auditDetails = `Admin ${session.user.username} rejected ${targetFormKey} Form: "${comment}"`;
+        auditDetails = `Admin ${sessionUser.username} rejected ${targetFormKey} Form: "${comment}"`;
       }
     } else {
       return NextResponse.json({ error: "Forbidden: You do not have permission to review forms." }, { status: 403 });
@@ -140,34 +151,52 @@ export async function POST(
     const now = new Date();
 
     await prisma.$transaction(async (tx) => {
-      // 1. Update the individual form's status and timestamps
+      // 1. Atomic conditional update on the individual form to prevent concurrent stage-skipping
       if (targetFormKey === "VERIFICATION") {
-        await tx.verificationSheet.update({
-          where: { meetingReportId: reportId },
+        const upd = await tx.verificationSheet.updateMany({
+          where: { meetingReportId: reportId, status: currentFormStatus },
           data: {
             status: nextFormStatus,
             approvedAt: nextFormStatus === "COMPLETED" ? now : undefined,
             rejectedAt: nextFormStatus === "REJECTED" ? now : undefined,
           },
         });
+        if (upd.count !== 1) {
+          throw new Error("CONCURRENT_REVIEW_CONFLICT");
+        }
+        if (nextFormStatus === "COMPLETED" && report.verificationSheet) {
+          await syncBookingForVerification(tx, {
+            verificationSheet: report.verificationSheet,
+            meetingReport: { id: report.id, reportId: report.reportId },
+            parentMeeting: report.meetingAssignment,
+            actorId: sessionUser.id,
+            isApproved: true,
+          });
+        }
       } else if (targetFormKey === "ATTENDANCE") {
-        await tx.attendanceRecord.update({
-          where: { meetingReportId: reportId },
+        const upd = await tx.attendanceRecord.updateMany({
+          where: { meetingReportId: reportId, status: currentFormStatus },
           data: {
             status: nextFormStatus,
             approvedAt: nextFormStatus === "COMPLETED" ? now : undefined,
             rejectedAt: nextFormStatus === "REJECTED" ? now : undefined,
           },
         });
+        if (upd.count !== 1) {
+          throw new Error("CONCURRENT_REVIEW_CONFLICT");
+        }
       } else if (targetFormKey === "EVALUATION") {
-        await tx.afterMeetingReport.update({
-          where: { meetingReportId: reportId },
+        const upd = await tx.afterMeetingReport.updateMany({
+          where: { meetingReportId: reportId, status: currentFormStatus },
           data: {
             status: nextFormStatus,
             approvedAt: nextFormStatus === "COMPLETED" ? now : undefined,
             rejectedAt: nextFormStatus === "REJECTED" ? now : undefined,
           },
         });
+        if (upd.count !== 1) {
+          throw new Error("CONCURRENT_REVIEW_CONFLICT");
+        }
       }
 
       // 2. Save reviewer comment with formType
@@ -175,7 +204,7 @@ export async function POST(
         await tx.reviewerComment.create({
           data: {
             meetingReportId: reportId,
-            reviewerId: session.user.id,
+            reviewerId: sessionUser.id,
             formType: targetFormKey,
             comment: comment.trim(),
           },
@@ -186,27 +215,61 @@ export async function POST(
       await tx.reportAuditLog.create({
         data: {
           meetingReportId: reportId,
-          actorId: session.user.id,
+          actorId: sessionUser.id,
           action: auditAction,
           details: auditDetails,
           formType: targetFormKey,
         },
       });
 
-      // 4. Update meeting report version and parent status if applicable
+      // 4. Check 3-form completion: Meeting becomes COMPLETED & MeetingReport becomes APPROVED ONLY when ALL 3 forms are COMPLETED
+      const [vAfter, aAfter, eAfter] = await Promise.all([
+        tx.verificationSheet.findUnique({ where: { meetingReportId: reportId }, select: { status: true } }),
+        tx.attendanceRecord.findUnique({ where: { meetingReportId: reportId }, select: { status: true } }),
+        tx.afterMeetingReport.findUnique({ where: { meetingReportId: reportId }, select: { status: true } }),
+      ]);
+
+      const allThreeApproved =
+        vAfter?.status === "COMPLETED" &&
+        aAfter?.status === "COMPLETED" &&
+        eAfter?.status === "COMPLETED";
+
       await tx.meetingReport.update({
         where: { id: reportId },
         data: {
           version: report.version + 1,
+          ...(allThreeApproved ? { status: "APPROVED" } : {}),
         },
       });
+
+      if (allThreeApproved && report.meetingAssignment) {
+        await tx.meeting.update({
+          where: { id: report.meetingAssignment.id },
+          data: { status: "COMPLETED" },
+        });
+      }
+
+      if (allThreeApproved && report.verificationSheet) {
+        await tx.meetingBooking.updateMany({
+          where: {
+            OR: [
+              { verificationSheetId: report.verificationSheet.id },
+              ...(report.meetingAssignment?.referenceId
+                ? [{ additionalNotes: { contains: `MTG:${report.meetingAssignment.referenceId}` } }]
+                : []),
+            ],
+            status: { not: "CANCELLED" },
+          },
+          data: { status: "COMPLETED" },
+        });
+      }
 
       // 5. Send notifications
       const notifTitle = `${targetFormKey} Form: ${nextFormStatus.replace(/_/g, " ")}`;
       await tx.notification.create({
         data: {
           recipientId: report.leaderId,
-          senderId: session.user.id,
+          senderId: sessionUser.id,
           title: notifTitle,
           message: `${auditDetails}${comment ? ` Comment: "${comment}"` : ""}`,
         },
@@ -215,29 +278,29 @@ export async function POST(
       // Forwarding notifications
       if (nextFormStatus === "FORWARDED_TO_STATE") {
         const stateLeaders = await tx.user.findMany({
-          where: { role: "STATE_LEADER", state: report.leader.state },
+          where: { role: "STATE_LEADER", state: report.leader.state, isActive: true },
         });
         for (const sl of stateLeaders) {
           await tx.notification.create({
             data: {
               recipientId: sl.id,
-              senderId: session.user.id,
+              senderId: sessionUser.id,
               title: `Pending Review: ${targetFormKey} Form (${report.reportId})`,
-              message: `${report.reportId} ${targetFormKey} Form was forwarded to you for State review by ${session.user.username}.`,
+              message: `${report.reportId} ${targetFormKey} Form was forwarded to you for State review by ${sessionUser.username}.`,
             },
           });
         }
       } else if (nextFormStatus === "FORWARDED_TO_ADMIN") {
         const admins = await tx.user.findMany({
-          where: { role: "ADMIN" },
+          where: { role: "ADMIN", isActive: true },
         });
         for (const adminUser of admins) {
           await tx.notification.create({
             data: {
               recipientId: adminUser.id,
-              senderId: session.user.id,
+              senderId: sessionUser.id,
               title: `Pending Admin Approval: ${targetFormKey} Form (${report.reportId})`,
-              message: `${report.reportId} ${targetFormKey} Form was forwarded to Admin review by ${session.user.username}.`,
+              message: `${report.reportId} ${targetFormKey} Form was forwarded to Admin review by ${sessionUser.username}.`,
             },
           });
         }
@@ -249,7 +312,13 @@ export async function POST(
       formType: targetFormKey,
       status: nextFormStatus,
     });
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.message === "CONCURRENT_REVIEW_CONFLICT") {
+      return NextResponse.json(
+        { error: "Conflict: This form was already reviewed by another request. Please refresh." },
+        { status: 409 }
+      );
+    }
     console.error("POST /api/reports/[id]/review error:", err);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }

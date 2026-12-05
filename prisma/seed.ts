@@ -36,7 +36,7 @@ const defaultUsers: SeedUserData[] = [
     phoneNumber: "+91 98480 23456",
     state: "Andhra Pradesh",
     zone: "Zone 3",
-    part: "Zone 3",
+    part: "Konaseema",
   },
   {
     username: "zoneleader",
@@ -47,7 +47,7 @@ const defaultUsers: SeedUserData[] = [
     phoneNumber: "+91 98480 34567",
     state: "Andhra Pradesh",
     zone: "Zone 3",
-    part: "Zone 3",
+    part: "North Andhra",
   },
   {
     username: "stateleader",
@@ -63,10 +63,56 @@ const defaultUsers: SeedUserData[] = [
 ];
 
 async function main() {
+  console.log("🌱 Seeding ministry hierarchy (Andhra Pradesh, Zones, Districts)...");
+
+  const apState = await prisma.state.upsert({
+    where: { name: "Andhra Pradesh" },
+    update: { code: "AP", isActive: true },
+    create: { name: "Andhra Pradesh", code: "AP", isActive: true },
+  });
+
+  const zone3 = await prisma.zone.upsert({
+    where: { stateId_name: { stateId: apState.id, name: "Zone 3" } },
+    update: { isActive: true },
+    create: { name: "Zone 3", stateId: apState.id, isActive: true },
+  });
+
+  const northAndhraZone = await prisma.zone.upsert({
+    where: { stateId_name: { stateId: apState.id, name: "North Andhra" } },
+    update: { isActive: true },
+    create: { name: "North Andhra", stateId: apState.id, isActive: true },
+  });
+
+  const zone3Districts = ["Konaseema", "Kakinada", "East Godavari", "West Godavari", "Eluru"];
+  let konaseemaDistrictId: string | null = null;
+  for (const dName of zone3Districts) {
+    const d = await prisma.district.upsert({
+      where: { zoneId_name: { zoneId: zone3.id, name: dName } },
+      update: { isActive: true },
+      create: { name: dName, zoneId: zone3.id, isActive: true },
+    });
+    if (dName === "Konaseema") konaseemaDistrictId = d.id;
+  }
+
+  for (const dName of ["Visakhapatnam", "Vizianagaram", "Srikakulam", "Anakapalli"]) {
+    await prisma.district.upsert({
+      where: { zoneId_name: { zoneId: northAndhraZone.id, name: dName } },
+      update: { isActive: true },
+      create: { name: dName, zoneId: northAndhraZone.id, isActive: true },
+    });
+  }
+
   console.log("🌱 Seeding standard system accounts (Admin, Coordinator, Zonal Leader, State Leader)...");
+
+  const createdUsers: Record<string, string> = {};
 
   for (const u of defaultUsers) {
     const passwordHash = await bcrypt.hash(u.password, 10);
+
+    const stateId = u.role === Role.ADMIN ? null : apState.id;
+    const zoneId = u.role === Role.ZONE_LEADER || u.role === Role.COORDINATOR ? zone3.id : null;
+    const districtId = u.role === Role.COORDINATOR ? konaseemaDistrictId : null;
+    const districtName = u.role === Role.COORDINATOR ? "Konaseema" : null;
     
     let user = await prisma.user.findFirst({
       where: {
@@ -90,6 +136,11 @@ async function main() {
           state: u.state,
           part: u.part,
           zone: u.zone,
+          district: districtName,
+          stateId,
+          zoneId,
+          districtId,
+          isActive: true,
         },
       });
 
@@ -120,6 +171,11 @@ async function main() {
           state: u.state,
           part: u.part,
           zone: u.zone,
+          district: districtName,
+          stateId,
+          zoneId,
+          districtId,
+          isActive: true,
         },
       });
 
@@ -155,6 +211,16 @@ async function main() {
 
       console.log(`✓ Updated / synchronized account: ${u.username} (${u.role}) - ${u.email}`);
     }
+
+    createdUsers[u.username] = user.id;
+  }
+
+  if (createdUsers.coordinator && createdUsers.zoneleader) {
+    await prisma.user.update({
+      where: { id: createdUsers.coordinator },
+      data: { parentZonalLeaderId: createdUsers.zoneleader },
+    });
+    console.log("✓ Linked coordinator -> parentZonalLeader (zoneleader)");
   }
 
   console.log("✅ Seeding completed: All 4 key role accounts are ready and active.");

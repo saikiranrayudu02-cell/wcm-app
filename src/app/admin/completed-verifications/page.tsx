@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CallAudioPlayer } from "@/components/call-audio-player";
+import { AppPageHeader } from "@/components/ui/app-primitives";
 
 export default function CompletedVerificationsPage() {
   const router = useRouter();
@@ -98,44 +99,34 @@ export default function CompletedVerificationsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/40 pb-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border border-emerald-500/20 shadow-xs">
-                <ShieldCheck className="h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                  Completed Verifications
-                </h1>
-                <p className="text-xs text-foreground/50 font-medium">
-                  Verified and approved outreach meeting records eligible for automated voice confirmation.
-                </p>
-              </div>
+        <AppPageHeader
+          title="Completed Verifications"
+          subtitle={`${totalCompleted} verified records eligible for voice confirmation`}
+          icon={<ShieldCheck className="h-4.5 w-4.5" />}
+          actions={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fetchCompletedVerifications()}
+                disabled={loading}
+                aria-label="Refresh"
+                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-primary" : ""}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/admin/calling-center")}
+                className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-all cursor-pointer shadow-xs"
+              >
+                <PhoneCall className="h-3.5 w-3.5" />
+                <span>AI Calls</span>
+              </button>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => fetchCompletedVerifications()}
-              disabled={loading}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/70 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-primary" : ""}`} />
-              Refresh
-            </button>
-            <button
-              onClick={() => router.push("/admin/calling-center")}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold tracking-wide transition-all cursor-pointer shadow-md hover:opacity-95"
-              style={{ background: "var(--gradient-accent)" }}
-            >
-              <PhoneCall className="h-4 w-4" />
-              AI Calling Center
-            </button>
-          </div>
-        </div>
+          }
+        />
 
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -202,6 +193,7 @@ export default function CompletedVerificationsPage() {
               <option value="ALL">All Records</option>
               <option value="NOT_CALLED">Not Called Yet</option>
               <option value="COMPLETED">Call Completed</option>
+              <option value="LOCKED">Locked (Answered)</option>
               <option value="DISPATCHED">In Progress / Dispatched</option>
               <option value="FAILED_OR_BUSY">Failed / Busy / No Answer</option>
             </select>
@@ -290,18 +282,18 @@ export default function CompletedVerificationsPage() {
                           </button>
                           <button
                             onClick={() => setCallModalRecord(record)}
-                            disabled={record.isCurrentlyCalling || !record.isPhoneValid}
+                            disabled={record.isCurrentlyCalling || !record.isPhoneValid || record.isCallLocked}
                             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold tracking-wide transition-all cursor-pointer min-h-9.5 ${
-                              record.isCurrentlyCalling
+                              record.isCurrentlyCalling || record.isCallLocked
                                 ? "bg-foreground/10 text-foreground/40 cursor-not-allowed"
                                 : "text-white shadow-xs hover:opacity-95"
                             }`}
                             style={{
-                              background: record.isCurrentlyCalling ? undefined : "var(--gradient-accent)",
+                              background: record.isCurrentlyCalling || record.isCallLocked ? undefined : "var(--gradient-accent)",
                             }}
                           >
                             <PhoneCall className="h-3.5 w-3.5" />
-                            {latest?.status === "COMPLETED" ? "Re-Call" : latest ? "Retry" : "Call"}
+                            {record.isCallLocked ? "Call Locked" : latest?.status === "COMPLETED" ? "Re-Call" : latest ? "Retry" : "Call"}
                           </button>
                         </div>
                       </div>
@@ -471,8 +463,9 @@ export default function CompletedVerificationsPage() {
 
         {/* Modal 1: Full Verification Details */}
         {selectedRecord && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-            <div className="relative w-full max-w-2xl rounded-3xl bg-card border border-border/50 p-6 shadow-2xl overflow-y-auto max-h-[90vh] text-left">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+            <div className="relative w-full max-w-2xl rounded-t-3xl sm:rounded-3xl bg-card border-t sm:border border-border/50 p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 shadow-2xl overflow-y-auto scroll-touch max-h-[92dvh] text-left animate-sheetSlideUp sm:animate-modal">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-border-elevated mx-auto -mt-1 mb-3" />
               <div className="flex items-center justify-between border-b border-border/40 pb-4 mb-5">
                 <div>
                   <div className="flex items-center gap-2">
@@ -608,8 +601,9 @@ export default function CompletedVerificationsPage() {
 
         {/* Modal 2: Dispatch AI Call Confirmation */}
         {callModalRecord && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-            <div className="relative w-full max-w-md rounded-3xl bg-card border border-border/50 p-6 shadow-2xl text-left">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+            <div className="relative w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-card border-t sm:border border-border/50 p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 shadow-2xl text-left animate-sheetSlideUp sm:animate-modal">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-border-elevated mx-auto -mt-1 mb-3" />
               <div className="flex items-center gap-3 mb-4">
                 <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20">
                   <PhoneCall className="h-6 w-6" />

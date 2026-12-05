@@ -1,70 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { formatDateIST, parseAuthoritativeDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Helper to auto-sync existing completed verification sheets into MeetingBookings
- */
-async function syncVerificationSheetsToBookings(userId: string) {
-  try {
-    const sheets = await prisma.verificationSheet.findMany({
-      where: {
-        OR: [
-          { status: "COMPLETED" },
-          { meetingReport: { status: "APPROVED" } },
-          { approvedAt: { not: null } },
-        ],
-        meetingBookings: { none: {} },
-      },
-      include: {
-        meetingReport: true,
-      },
-      take: 20,
-    });
-
-    for (const sheet of sheets) {
-      const fallbackDate = sheet.approvedAt || sheet.submittedAt || sheet.createdAt;
-      const dateStr = fallbackDate ? new Date(fallbackDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-      const meetingDate = fallbackDate ? new Date(fallbackDate) : new Date();
-
-      await prisma.meetingBooking.create({
-        data: {
-          verificationSheetId: sheet.id,
-          clientName: sheet.convenerName || sheet.churchMinistryName || "Outreach Client",
-          phoneNumber: sheet.contactNumber || "N/A",
-          meetingDate,
-          meetingDateStr: dateStr,
-          meetingCity: sheet.stateDistrictCity || "Main Location",
-          meetingSession: sheet.meetingSession || "Morning",
-          travelMode: sheet.travelMode || null,
-          travelOtherDetails: sheet.travelOtherDetails || null,
-          stayLocation: sheet.stayLocation || null,
-          additionalNotes: `Auto-synced from approved Verification Report ${sheet.meetingReport.reportId}`,
-          priority: "HIGH",
-          queuePosition: 1,
-          status: "CONFIRMED",
-          confirmedAt: sheet.approvedAt || new Date(),
-          createdById: userId,
-        },
-      });
-    }
-  } catch (err) {
-    console.error("Auto-sync error (non-fatal):", err);
-  }
-}
-
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER", "COORDINATOR"]);
+    if (!authRes.ok) return authRes.response;
 
     const { searchParams } = new URL(request.url);
     const dateStr = searchParams.get("date"); // YYYY-MM-DD
@@ -72,9 +16,6 @@ export async function GET(request: Request) {
     const status = searchParams.get("status") || "ALL";
     const sessionFilter = searchParams.get("session") || "ALL";
     const search = searchParams.get("search")?.toLowerCase().trim() || "";
-
-    // Sync any unlinked verified sheets once
-    await syncVerificationSheetsToBookings(session.user.id);
 
     const where: any = {};
 
@@ -170,9 +111,86 @@ export async function GET(request: Request) {
       },
     });
 
+    // Also include Admin-created Meetings that don't yet have a MeetingBooking row
+    // so every scheduled meeting immediately appears as WORK_IN_PROGRESS / COMPLETED on the calendar.
+    const existingRefMarkers = new Set(
+      bookings
+        .map((b) => {
+          const m = b.additionalNotes?.match(/MTG:[A-Z0-9-]+/);
+          return m ? m[0].replace("MTG:", "") : null;
+        })
+        .filter(Boolean) as string[]
+    );
+
+    const activeMeetings = await prisma.meeting.findMany({
+      where: { status: { not: "CANCELLED" } },
+      select: {
+        id: true,
+        referenceId: true,
+        meetingDate: true,
+        organizerName: true,
+        state: true,
+        district: true,
+        status: true,
+        meetingReport: {
+          select: {
+            id: true,
+            reportId: true,
+            status: true,
+            verificationSheet: { select: { status: true } },
+          },
+        },
+      },
+    });
+
+    const synthesizedBookings = activeMeetings
+      .filter((m: any) => !existingRefMarkers.has(m.referenceId))
+      .map((m: any) => {
+        const mDateStr = formatDateIST(m.meetingDate);
+        const derivedStatus =
+          m.status === "COMPLETED" || m.meetingReport?.status === "APPROVED"
+            ? "COMPLETED"
+            : m.meetingReport?.verificationSheet?.status === "COMPLETED"
+            ? "CONFIRMED"
+            : "WORK_IN_PROGRESS";
+
+        return {
+          id: `mtg-${m.id}`,
+          meetingId: m.id,
+          referenceId: m.referenceId,
+          clientName: m.organizerName,
+          phoneNumber: "N/A",
+          meetingDate: m.meetingDate,
+          meetingDateStr: mDateStr,
+          meetingCity: `${m.district}, ${m.state}`,
+          meetingSession: "Morning",
+          travelMode: "Car",
+          stayLocation: null,
+          status: derivedStatus,
+          priority: "MEDIUM",
+          queuePosition: 0,
+          additionalNotes: `MTG:${m.referenceId}`,
+          isSynthesizedMeeting: true,
+        };
+      })
+      .filter((b: any) => {
+        if (dateStr && b.meetingDateStr !== dateStr) return false;
+        if (monthStr && !b.meetingDateStr.startsWith(monthStr)) return false;
+        if (status !== "ALL" && b.status !== status) return false;
+        if (search) {
+          const hay = `${b.clientName} ${b.meetingCity} ${b.referenceId}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+    const combinedBookings = [...bookings, ...synthesizedBookings].sort((a, b) =>
+      a.meetingDateStr.localeCompare(b.meetingDateStr)
+    );
+
     return NextResponse.json({
-      bookings,
-      total: bookings.length,
+      bookings: combinedBookings,
+      total: combinedBookings.length,
     });
   } catch (error: any) {
     console.error("GET /api/admin/bookings error:", error);
@@ -185,15 +203,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = session.user as any;
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
     const body = await request.json();
 
     const {
@@ -220,45 +232,39 @@ export async function POST(request: Request) {
       );
     }
 
-    // Availability & Conflict Check for CONFIRMED status
-    if (status === "CONFIRMED") {
-      const existingConfirmed = await prisma.meetingBooking.findFirst({
-        where: {
-          meetingDateStr,
-          meetingSession,
-          status: "CONFIRMED",
-        },
-      });
+    const parsedIST = parseAuthoritativeDateIST(meetingDateStr);
+    if (!parsedIST) {
+      return NextResponse.json({ error: "Invalid meetingDateStr format (expected YYYY-MM-DD)." }, { status: 400 });
+    }
+    const meetingDate = parsedIST.date;
 
-      if (existingConfirmed) {
-        return NextResponse.json(
-          {
-            error: `Conflict: ${meetingSession} session on ${meetingDateStr} is already confirmed for ${existingConfirmed.clientName}.`,
-            conflict: true,
-            existingBooking: existingConfirmed,
-            suggestion: "You can add this client to the Hold List for this date/session.",
+    const txResult: any = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${meetingDateStr}))`;
+
+      if (status === "CONFIRMED") {
+        const existingConfirmed = await tx.meetingBooking.findFirst({
+          where: {
+            meetingDateStr,
+            status: { in: ["CONFIRMED", "WORK_IN_PROGRESS", "COMPLETED"] },
           },
-          { status: 409 }
-        );
+        });
+
+        if (existingConfirmed) {
+          return { conflict: existingConfirmed };
+        }
       }
-    }
 
-    // Determine queue position if ON_HOLD
-    let queuePosition = 1;
-    if (status === "ON_HOLD") {
-      const existingHoldCount = await prisma.meetingBooking.count({
-        where: {
-          meetingDateStr,
-          meetingSession,
-          status: "ON_HOLD",
-        },
-      });
-      queuePosition = existingHoldCount + 1;
-    }
+      let queuePosition = 1;
+      if (status === "ON_HOLD") {
+        const existingHoldCount = await tx.meetingBooking.count({
+          where: {
+            meetingDateStr,
+            status: "ON_HOLD",
+          },
+        });
+        queuePosition = existingHoldCount + 1;
+      }
 
-    const meetingDate = new Date(meetingDateStr);
-
-    const booking = await prisma.$transaction(async (tx) => {
       const newBooking = await tx.meetingBooking.create({
         data: {
           clientName: clientName.trim(),
@@ -293,12 +299,24 @@ export async function POST(request: Request) {
         },
       });
 
-      return newBooking;
+      return { booking: newBooking };
     });
+
+    if (txResult.conflict) {
+      return NextResponse.json(
+        {
+          error: `Conflict: ${txResult.conflict.meetingDateStr} already has an active meeting for ${txResult.conflict.clientName} (${txResult.conflict.status}).`,
+          conflict: true,
+          existingBooking: txResult.conflict,
+          suggestion: "You can add this client to the Hold List for this date.",
+        },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       message: status === "CONFIRMED" ? "Meeting booking confirmed successfully" : "Client successfully added to Hold List",
-      booking,
+      booking: txResult.booking,
     });
   } catch (error: any) {
     console.error("POST /api/admin/bookings error:", error);

@@ -15,7 +15,7 @@ interface LeaderActionModalProps {
 }
 
 export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: LeaderActionModalProps) {
-  const [mode, setMode] = useState<"CHOICE" | "FORWARD">("CHOICE");
+  const [mode, setMode] = useState<"FORWARD">("FORWARD");
   const [submitting, setSubmitting] = useState(false);
 
   // Coordinators state
@@ -113,13 +113,16 @@ export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: Leader
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-white animate-modal flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-xl bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden text-white animate-sheetSlideUp sm:animate-modal flex flex-col max-h-[92dvh] pb-[var(--sab)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0 bg-slate-900/95">
+          <div className="h-1.5 w-11 rounded-full bg-slate-700" />
+        </div>
         {/* Header */}
         <div className="flex items-center justify-between p-5 sm:px-7 border-b border-slate-800 bg-slate-900/95">
           <div>
@@ -132,7 +135,7 @@ export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: Leader
               </span>
             </div>
             <h3 className="text-base font-black text-white mt-1">
-              {mode === "CHOICE" ? "Choose How to Handle This Meeting" : "Forward Meeting to Coordinator"}
+              Forward Meeting to Coordinator
             </h3>
           </div>
           <button
@@ -165,71 +168,8 @@ export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: Leader
 
         {/* Modal Body */}
         <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1 text-left">
-          {mode === "CHOICE" ? (
-            <div className="space-y-4">
-              <p className="text-xs text-slate-300 leading-relaxed">
-                As the assigned leader, you have complete authority to decide whether to handle this meeting work personally or delegate it to one of your authorized local coordinators.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                {/* Option A: Self-Handle */}
-                <div 
-                  onClick={handleSelfHandle}
-                  className="rounded-2xl p-5 border-2 border-indigo-500/40 bg-indigo-500/5 hover:bg-indigo-500/10 hover:border-indigo-400 transition-all cursor-pointer flex flex-col justify-between group text-left"
-                >
-                  <div className="space-y-3">
-                    <div className="h-10 w-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold">
-                      <UserCheck className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-black text-white text-sm group-hover:text-indigo-300 transition-colors">
-                        Option A: Handle Myself
-                      </h4>
-                      <p className="text-[11px] text-slate-400 mt-1 leading-normal">
-                        Keep meeting assigned to you. You will directly coordinate and fill the Verification details.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-4">
-                    <button
-                      disabled={submitting}
-                      className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                      Handle Myself
-                    </button>
-                  </div>
-                </div>
-
-                {/* Option B: Forward to Coordinator */}
-                <div 
-                  onClick={() => setMode("FORWARD")}
-                  className="rounded-2xl p-5 border-2 border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/10 hover:border-amber-400 transition-all cursor-pointer flex flex-col justify-between group text-left"
-                >
-                  <div className="space-y-3">
-                    <div className="h-10 w-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
-                      <Send className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-black text-white text-sm group-hover:text-amber-300 transition-colors">
-                        Option B: Forward to Coordinator
-                      </h4>
-                      <p className="text-[11px] text-slate-400 mt-1 leading-normal">
-                        Select an authorized Coordinator in this district/territory to execute local meeting coordination.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-4">
-                    <button
-                      className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Send className="h-4 w-4" />
-                      Select Coordinator
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+          {false ? (
+            <div />
           ) : (
             /* Mode === FORWARD */
             <div className="space-y-5">
@@ -237,15 +177,6 @@ export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: Leader
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Select Target Coordinator
                 </span>
-                <button
-                  onClick={() => {
-                    setMode("CHOICE");
-                    setConfirmForward(false);
-                  }}
-                  className="text-xs text-indigo-400 hover:underline cursor-pointer"
-                >
-                  &larr; Back to Options
-                </button>
               </div>
 
               {/* Search bar */}

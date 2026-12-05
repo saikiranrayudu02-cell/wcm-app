@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 import { getAvailableStates, getDistrictsForState } from "@/lib/geographic";
 
@@ -9,15 +8,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, state: userState, zone: userZone } = session.user as any;
+    const { role, state: userState, zone: userZone } = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const selectedState = searchParams.get("state") || undefined;
@@ -55,10 +49,38 @@ export async function GET(request: Request) {
       },
     });
 
+    const [allHierarchyStates, allHierarchyZones, allHierarchyDistricts] = await Promise.all([
+      prisma.state.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      prisma.zone.findMany({
+        where: effectiveState ? { state: { name: { equals: effectiveState, mode: "insensitive" } } } : {},
+        select: { name: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.district.findMany({
+        where: {
+          isActive: true,
+          ...(effectiveState || effectiveZone
+            ? {
+                zone: {
+                  ...(effectiveState ? { state: { name: { equals: effectiveState, mode: "insensitive" } } } : {}),
+                  ...(effectiveZone ? { name: { equals: effectiveZone, mode: "insensitive" } } : {}),
+                },
+              }
+            : {}),
+        },
+        select: { name: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
     const statesSet = new Set<string>(getAvailableStates());
-    const zonesSet = new Set<string>(["South", "North", "East", "West", "Central"]);
+    const zonesSet = new Set<string>();
     const districtsSet = new Set<string>();
     const partsSet = new Set<string>();
+
+    allHierarchyStates.forEach((s) => statesSet.add(s.name));
+    allHierarchyZones.forEach((z) => zonesSet.add(z.name));
+    allHierarchyDistricts.forEach((d) => districtsSet.add(d.name));
 
     allSheets.forEach((s: any) => {
       if (s.state) statesSet.add(s.state);

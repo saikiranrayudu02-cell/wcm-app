@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession, canUserAccessReport } from "@/lib/auth-guards";
 import { syncEvaluationMedia } from "@/lib/media-sync";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const meetingId = searchParams.get("meetingId") || searchParams.get("id") || searchParams.get("reportId");
@@ -26,6 +21,16 @@ export async function GET(request: Request) {
         OR: [{ id: meetingId }, { reportId: meetingId }],
       },
       include: {
+        leader: {
+          select: {
+            state: true,
+            zone: true,
+            stateId: true,
+            zoneId: true,
+            parentZonalLeaderId: true,
+          },
+        },
+        verificationSheet: { select: { state: true, zone: true } },
         afterMeetingReport: {
           include: {
             media: true,
@@ -36,6 +41,10 @@ export async function GET(request: Request) {
 
     if (!meeting || !meeting.afterMeetingReport) {
       return NextResponse.json({ error: "Evaluation report not found" }, { status: 404 });
+    }
+
+    if (!canUserAccessReport(user, meeting)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     return NextResponse.json({
@@ -52,15 +61,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = session.user as any;
+    const authRes = await requireActiveSession(["COORDINATOR", "LEADER", "ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
     const body = await request.json();
     const { meetingId, submit = false, images, video, videos, media, ...rData } = body;
 
@@ -75,12 +78,21 @@ export async function POST(request: Request) {
         leaderId: isPrivileged ? undefined : user.id,
       },
       include: {
+        leader: {
+          select: {
+            state: true,
+            zone: true,
+            stateId: true,
+            zoneId: true,
+            parentZonalLeaderId: true,
+          },
+        },
         verificationSheet: true,
         afterMeetingReport: true,
       },
     });
 
-    if (!meeting) {
+    if (!meeting || !canUserAccessReport(user, meeting)) {
       return NextResponse.json({ error: "Meeting not found or you are not authorized" }, { status: 404 });
     }
 
@@ -89,6 +101,17 @@ export async function POST(request: Request) {
       return NextResponse.json({
         error: "After-Meeting Evaluation Form is locked until Verification Form receives final Admin approval.",
       }, { status: 400 });
+    }
+
+    const currentEStatus = meeting.afterMeetingReport?.status || "PENDING";
+    if (
+      user.role !== "ADMIN" &&
+      ["SUBMITTED", "FORWARDED_TO_STATE", "FORWARDED_TO_ADMIN", "COMPLETED"].includes(currentEStatus)
+    ) {
+      return NextResponse.json(
+        { error: `Evaluation Form cannot be edited while its status is ${currentEStatus}.` },
+        { status: 403 }
+      );
     }
 
     // Process evaluation media (Images + Video)

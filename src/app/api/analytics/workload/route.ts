@@ -1,21 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, state: userState, zone: userZone } = session.user as any;
+    const { role, state: userState, zone: userZone } = authRes.user;
     const { searchParams } = new URL(request.url);
     const filterState = searchParams.get("state") || undefined;
     const filterZone = searchParams.get("zone") || undefined;
@@ -23,8 +17,8 @@ export async function GET(request: Request) {
     const filterPart = searchParams.get("part") || undefined;
 
     // Enforce role-based access
-    const effectiveState = role === "STATE_LEADER" ? userState : filterState;
-    const effectiveZone = role === "ZONE_LEADER" ? userZone : filterZone;
+    const effectiveState = role === "STATE_LEADER" || role === "ZONE_LEADER" ? (userState || undefined) : filterState;
+    const effectiveZone = role === "ZONE_LEADER" ? (userZone || undefined) : filterZone;
 
     const db = prisma as any;
 

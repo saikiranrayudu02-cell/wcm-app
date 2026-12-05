@@ -87,11 +87,14 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // 3. Clear any legacy 5-day lockout from previous versions so mobile users see the prompt
+    // 3. Check if user previously dismissed the install banner
+    let isDismissed = false;
     try {
-      localStorage.removeItem("wcm_pwa_dismissed_until");
+      isDismissed =
+        localStorage.getItem("wcm_pwa_banner_dismissed_v2") === "true" ||
+        sessionStorage.getItem("wcm_pwa_session_dismissed") === "true";
     } catch {
-      // Ignore localStorage errors
+      // Ignore storage errors
     }
 
     // 4. Detect device platform safely
@@ -103,30 +106,10 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     setIsIosDevice(isIos);
     setIsAndroidDevice(isAndroid);
 
-    // 5. Check if user dismissed the prompt in this active browser session safely
-    let isSessionDismissed = false;
-    try {
-      isSessionDismissed = sessionStorage.getItem("wcm_pwa_session_dismissed") === "true";
-    } catch {
-      // Ignore sessionStorage security exceptions on private/sandboxed browsers
-    }
-
-    // 6. Show the install prompt banner after a brief gentle delay (1.5 seconds)
-    // Ensures mobile and desktop users see the download prompt box immediately
-    let initialTimer: NodeJS.Timeout | undefined;
-    if (!isSessionDismissed) {
-      initialTimer = setTimeout(() => {
-        setShowBanner(true);
-      }, 1500);
-    }
-
-    // 7. Capture native beforeinstallprompt (Android Chrome / Edge / Desktop Chrome)
+    // 5. Capture native beforeinstallprompt silently (never auto-popup on auth or app screens)
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      if (!isSessionDismissed) {
-        setShowBanner(true);
-      }
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -146,7 +129,6 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("appinstalled", handleAppInstalled);
 
     return () => {
-      if (initialTimer) clearTimeout(initialTimer);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
@@ -191,9 +173,10 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
   const handleDismiss = () => {
     setShowBanner(false);
     try {
+      localStorage.setItem("wcm_pwa_banner_dismissed_v2", "true");
       sessionStorage.setItem("wcm_pwa_session_dismissed", "true");
     } catch {
-      // Ignore sessionStorage errors
+      // Ignore storage errors
     }
   };
 

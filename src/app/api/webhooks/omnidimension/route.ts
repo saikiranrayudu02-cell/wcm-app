@@ -17,6 +17,20 @@ function getLogRequestId(payload: any): string | null {
 
 export async function POST(request: Request) {
   try {
+    const configuredSecret = process.env.OMNIDIM_WEBHOOK_SECRET;
+    if (!configuredSecret && process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Webhook secret not configured" }, { status: 500 });
+    }
+    if (configuredSecret) {
+      const headerSecret =
+        request.headers.get("x-webhook-secret") ||
+        request.headers.get("x-omnidimension-secret") ||
+        request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+      if (headerSecret !== configuredSecret) {
+        return NextResponse.json({ error: "Unauthorized webhook" }, { status: 401 });
+      }
+    }
+
     const payload = await request.json().catch(() => ({}));
 
     // OmniDimension post-call webhook payload
@@ -26,13 +40,21 @@ export async function POST(request: Request) {
     const reqId = getLogRequestId(payload);
     const rawStatus = (payload.call_status || payload.status || "").toLowerCase().trim();
 
-    // Map provider status to internal status
-    let mappedStatus: "COMPLETED" | "BUSY" | "FAILED" | "NO_ANSWER" | "CANCELLED" = "COMPLETED";
+    // Map provider status to internal status — never classify unknown statuses as COMPLETED
+    let mappedStatus: "COMPLETED" | "BUSY" | "FAILED" | "NO_ANSWER" | "CANCELLED" | null = null;
     if (rawStatus === "completed") mappedStatus = "COMPLETED";
     else if (rawStatus === "busy") mappedStatus = "BUSY";
     else if (rawStatus === "failed") mappedStatus = "FAILED";
     else if (rawStatus === "no-answer" || rawStatus === "no_answer" || rawStatus === "voicemail_detected") mappedStatus = "NO_ANSWER";
     else if (rawStatus === "canceled" || rawStatus === "cancelled") mappedStatus = "CANCELLED";
+
+    if (!mappedStatus) {
+      return NextResponse.json({
+        success: true,
+        ignored: true,
+        message: `Unrecognized or non-terminal status '${rawStatus}' ignored safely.`,
+      });
+    }
 
     const isAnswered = mappedStatus === "COMPLETED";
     const recordingUrl = isAnswered && typeof payload.recording_url === "string" ? resolveRecordingUrl(payload.recording_url) : null;
@@ -78,19 +100,18 @@ export async function POST(request: Request) {
       });
     }
 
-    // 4. Fourth fallback: match by destination phone number and active status
-    if (!targetAttempt && payload.to_number) {
-      const last10Digits = payload.to_number.replace(/\D/g, "").slice(-10);
-      targetAttempt = await (prisma as any).callAttempt.findFirst({
-        where: {
-          toNumber: { contains: last10Digits },
-          status: { in: ["DISPATCHED", "IN_PROGRESS"] },
-        },
-        orderBy: { createdAt: "desc" },
-      });
-    }
-
     if (targetAttempt) {
+      // Idempotency & stale callback guard: never overwrite an already terminal COMPLETED attempt
+      const terminalStatuses = new Set(["COMPLETED", "FAILED", "BUSY", "NO_ANSWER", "CANCELLED"]);
+      if (targetAttempt.status === "COMPLETED" || (terminalStatuses.has(targetAttempt.status) && mappedStatus !== "COMPLETED")) {
+        return NextResponse.json({
+          success: true,
+          idempotent: true,
+          attemptId: targetAttempt.id,
+          message: `Attempt already in terminal status ${targetAttempt.status}`,
+        });
+      }
+
       await (prisma as any).callAttempt.update({
         where: { id: targetAttempt.id },
         data: {

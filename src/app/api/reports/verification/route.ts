@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession, canUserAccessReport } from "@/lib/auth-guards";
 import { parseGeographicLocation } from "@/lib/geographic";
 import { syncVerificationMedia } from "@/lib/media-sync";
 import { findOrCreateMeetingPerson } from "@/lib/person-service";
+import { syncBookingForVerification } from "@/lib/booking-sync";
 
 function safeNumber(val: any): number | undefined {
   if (val === undefined || val === null || val === "") return undefined;
@@ -19,13 +19,9 @@ function safeBoolean(val: any): boolean | undefined {
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const meetingId = searchParams.get("meetingId") || searchParams.get("id") || searchParams.get("reportId");
@@ -51,6 +47,11 @@ export async function GET(request: Request) {
             name: true,
             username: true,
             role: true,
+            state: true,
+            zone: true,
+            stateId: true,
+            zoneId: true,
+            parentZonalLeaderId: true,
           },
         },
       },
@@ -58,6 +59,10 @@ export async function GET(request: Request) {
 
     if (!meeting) {
       return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+    }
+
+    if (!canUserAccessReport(user, meeting)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     return NextResponse.json({
@@ -74,18 +79,23 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["COORDINATOR", "LEADER", "ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = session.user as any;
     const body = await request.json();
     const { meetingId, submit = false, images, media, ...vData } = body;
     const mediaList = Array.isArray(images) ? images : Array.isArray(media) ? media : [];
+
+    if (!meetingId || typeof meetingId !== "string") {
+      return NextResponse.json(
+        {
+          error:
+            "A valid parent Meeting ID is required. Standalone verification reports are not permitted.",
+        },
+        { status: 400 }
+      );
+    }
 
     // Verification Images Validation
     if (submit) {
@@ -105,36 +115,50 @@ export async function POST(request: Request) {
 
     const geo = parseGeographicLocation(vData.stateDistrictCity, user);
 
-    let meeting: any = null;
-
-    if (meetingId) {
-      const isPrivileged = ["ADMIN", "STATE_LEADER", "ZONE_LEADER"].includes(user.role);
-      meeting = await (prisma as any).meetingReport.findFirst({
-        where: {
-          OR: [{ id: meetingId }, { reportId: meetingId }],
-          leaderId: isPrivileged ? undefined : user.id,
+    const isPrivileged = ["ADMIN", "STATE_LEADER", "ZONE_LEADER"].includes(user.role);
+    const meeting: any = await (prisma as any).meetingReport.findFirst({
+      where: {
+        OR: [{ id: meetingId }, { reportId: meetingId }],
+        leaderId: isPrivileged ? undefined : user.id,
+      },
+      include: {
+        verificationSheet: true,
+        meetingAssignment: true,
+        leader: {
+          select: {
+            state: true,
+            zone: true,
+            stateId: true,
+            zoneId: true,
+            parentZonalLeaderId: true,
+          },
         },
-        include: { verificationSheet: true },
-      });
+      },
+    });
 
-      if (!meeting) {
-        return NextResponse.json({ error: "Meeting not found or you are not authorized" }, { status: 404 });
-      }
-    } else {
-      // Create a new meeting for this verification sheet
-      const year = new Date().getFullYear();
-      const count = await (prisma as any).meetingReport.count();
-      const reportId = `MR-${year}-${String(count + 1).padStart(5, "0")}`;
+    if (!meeting || !canUserAccessReport(user, meeting)) {
+      return NextResponse.json({ error: "Meeting not found or you are not authorized" }, { status: 404 });
+    }
 
-      meeting = await (prisma as any).meetingReport.create({
-        data: {
-          reportId,
-          title: vData.churchMinistryName ? `${vData.churchMinistryName} Outreach` : `Outreach Meeting ${reportId}`,
-          leaderId: user.id,
-          status: "DRAFT",
-          version: 1,
+    if (user.role === "COORDINATOR" && !meeting.meetingAssignment) {
+      return NextResponse.json(
+        { error: "Forbidden: Reports must be linked to an Admin-created Meeting assignment." },
+        { status: 403 }
+      );
+    }
+
+    // Approved / in-review edit protection
+    const currentVStatus = meeting.verificationSheet?.status || "PENDING";
+    if (
+      user.role !== "ADMIN" &&
+      ["SUBMITTED", "FORWARDED_TO_STATE", "FORWARDED_TO_ADMIN", "COMPLETED"].includes(currentVStatus)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Verification Form cannot be edited while its status is ${currentVStatus}.`,
         },
-      });
+        { status: 403 }
+      );
     }
 
     // Find or create Meeting Person (Arranged By / Referred By)
@@ -255,63 +279,15 @@ export async function POST(request: Request) {
       },
     });
 
-    // Synchronize into MeetingBooking system
+    // Sync into MeetingBooking as ON_HOLD only (never CONFIRMED until final Admin approval)
     try {
-      let bookingDate = new Date();
-      if (updatedSheet.meetingDates) {
-        const parsed = new Date(updatedSheet.meetingDates);
-        if (!isNaN(parsed.getTime())) {
-          bookingDate = parsed;
-        } else if (updatedSheet.submittedAt) {
-          bookingDate = new Date(updatedSheet.submittedAt);
-        }
-      } else if (updatedSheet.submittedAt) {
-        bookingDate = new Date(updatedSheet.submittedAt);
-      }
-      const dateStr = bookingDate.toISOString().slice(0, 10);
-
-      const existingBooking = await (prisma as any).meetingBooking.findFirst({
-        where: { verificationSheetId: updatedSheet.id },
+      await syncBookingForVerification(prisma, {
+        verificationSheet: updatedSheet,
+        meetingReport: { id: meeting.id, reportId: meeting.reportId },
+        parentMeeting: meeting.meetingAssignment,
+        actorId: user.id,
+        isApproved: updatedSheet.status === "COMPLETED",
       });
-
-      if (!existingBooking) {
-        await (prisma as any).meetingBooking.create({
-          data: {
-            verificationSheetId: updatedSheet.id,
-            clientName: updatedSheet.convenerName || updatedSheet.churchMinistryName || "Outreach Client",
-            phoneNumber: updatedSheet.contactNumber || "N/A",
-            meetingDate: bookingDate,
-            meetingDateStr: dateStr,
-            meetingCity: updatedSheet.stateDistrictCity || "Location",
-            meetingSession: updatedSheet.meetingSession || "Morning",
-            travelMode: updatedSheet.travelMode || null,
-            travelOtherDetails: updatedSheet.travelOtherDetails || null,
-            stayLocation: updatedSheet.stayLocation || null,
-            priority: "HIGH",
-            queuePosition: 1,
-            status: submit ? "CONFIRMED" : "ON_HOLD",
-            confirmedAt: submit ? new Date() : null,
-            createdById: user.id || null,
-          },
-        });
-      } else {
-        await (prisma as any).meetingBooking.update({
-          where: { id: existingBooking.id },
-          data: {
-            clientName: updatedSheet.convenerName || existingBooking.clientName,
-            phoneNumber: updatedSheet.contactNumber || existingBooking.phoneNumber,
-            meetingDate: bookingDate,
-            meetingDateStr: dateStr,
-            meetingCity: updatedSheet.stateDistrictCity || existingBooking.meetingCity,
-            meetingSession: updatedSheet.meetingSession || existingBooking.meetingSession,
-            travelMode: updatedSheet.travelMode || existingBooking.travelMode,
-            travelOtherDetails: updatedSheet.travelOtherDetails || existingBooking.travelOtherDetails,
-            stayLocation: updatedSheet.stayLocation || existingBooking.stayLocation,
-            status: submit && existingBooking.status !== "CANCELLED" ? "CONFIRMED" : existingBooking.status,
-            confirmedAt: submit && !existingBooking.confirmedAt ? new Date() : existingBooking.confirmedAt,
-          },
-        });
-      }
     } catch (syncErr) {
       console.warn("Meeting booking sync warning:", syncErr);
     }

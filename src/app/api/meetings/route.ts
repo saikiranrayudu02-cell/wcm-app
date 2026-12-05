@@ -1,32 +1,34 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 import { isValidState, isValidDistrict } from "@/lib/geographic";
+import { parseAuthoritativeDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
 const createMeetingSchema = z.object({
   meetingDate: z.string().min(1, "Meeting date is required"),
   organizerName: z.string().trim().min(2, "Organizer name must be at least 2 characters"),
+  organizerPhone: z.string().trim().max(30).optional().nullable(),
   state: z.string().trim().min(1, "State is required"),
   district: z.string().trim().min(1, "District is required"),
+  villagePlace: z.string().trim().max(200).optional().nullable(),
+  meetingSession: z.enum(["Morning", "Afternoon", "Evening"]).optional().default("Morning"),
+  travelMode: z.string().trim().max(40).optional().default("Car"),
+  stayLocation: z.string().trim().max(200).optional().nullable(),
   leaderId: z.string().uuid("Invalid leader ID format"),
   remarks: z.string().trim().max(500).optional(),
+  holdIfOccupied: z.boolean().optional().default(false),
+  holdReason: z.string().trim().max(300).optional().nullable(),
 });
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, id: userId, state: userState, zone: userZone } = session.user as any;
+    const { role, id: userId, state: userState, zone: userZone } = authRes.user;
     const { searchParams } = new URL(request.url);
 
     const filterState = searchParams.get("state")?.trim() || undefined;
@@ -180,21 +182,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, id: adminId } = session.user as any;
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Forbidden: Only Administrators can create and assign meetings" },
-        { status: 403 }
-      );
-    }
+    const { id: adminId } = authRes.user;
 
     let rawBody: any = {};
     try {
@@ -209,33 +200,59 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: firstError }, { status: 400 });
     }
 
-    const { meetingDate, organizerName, state, district, leaderId, remarks } = parsed.data;
+    const {
+      meetingDate,
+      organizerName,
+      organizerPhone,
+      state,
+      district,
+      villagePlace,
+      meetingSession,
+      travelMode,
+      stayLocation,
+      leaderId,
+      remarks,
+      holdIfOccupied,
+      holdReason,
+    } = parsed.data;
 
-    // Validate meetingDate
-    const parsedDate = new Date(meetingDate);
-    if (isNaN(parsedDate.getTime())) {
+    // Validate meetingDate in IST
+    const parsedIST = parseAuthoritativeDateIST(meetingDate);
+    if (!parsedIST) {
       return NextResponse.json(
         { error: "Invalid meeting date format" },
         { status: 400 }
       );
     }
+    const parsedDate = parsedIST.date;
+    const meetingDateStr = parsedIST.dateStr;
 
-    // Validate state and district
-    if (!isValidState(state)) {
+    // Validate state and district (accept either DB hierarchy or static catalog)
+    const dbState = await prisma.state.findFirst({
+      where: { name: { equals: state, mode: "insensitive" } },
+    });
+    const dbDistrict = await prisma.district.findFirst({
+      where: {
+        name: { equals: district, mode: "insensitive" },
+        ...(dbState ? { zone: { stateId: dbState.id } } : {}),
+      },
+    });
+
+    if (!dbState && !isValidState(state)) {
       return NextResponse.json(
         { error: `Invalid state: "${state}"` },
         { status: 400 }
       );
     }
 
-    if (!isValidDistrict(state, district)) {
+    if (!dbDistrict && !isValidDistrict(state, district)) {
       return NextResponse.json(
         { error: `Invalid district "${district}" for state "${state}"` },
         { status: 400 }
       );
     }
 
-    // Verify leader exists and is eligible
+    // Verify leader exists and is eligible before acquiring date lock
     const selectedLeader = await prisma.user.findUnique({
       where: { id: leaderId },
       select: {
@@ -292,8 +309,74 @@ export async function POST(request: Request) {
       referenceId = `MTG-${year}-${Date.now().toString().slice(-6)}`;
     }
 
-    // Execute atomic transaction: Create Meeting + Initial Assignment History + Notification
-    const result = await prisma.$transaction(async (tx: any) => {
+    // Execute atomic transaction with PostgreSQL advisory lock on scheduled IST date
+    const txResult: any = await prisma.$transaction(async (tx: any) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${meetingDateStr}))`;
+
+      const [existingActiveBookings, existingHoldCount, existingMeetingsOnDay] = await Promise.all([
+        tx.meetingBooking.count({
+          where: {
+            meetingDateStr,
+            status: { in: ["CONFIRMED", "WORK_IN_PROGRESS", "COMPLETED"] },
+          },
+        }),
+        tx.meetingBooking.count({
+          where: {
+            meetingDateStr,
+            status: "ON_HOLD",
+          },
+        }),
+        tx.meeting.findMany({
+          where: {
+            status: { not: "CANCELLED" },
+          },
+          select: { id: true, meetingDate: true },
+        }),
+      ]);
+
+      const activeMeetingsForDate = existingMeetingsOnDay.filter((m: any) => {
+        const d = parseAuthoritativeDateIST(m.meetingDate);
+        return d?.dateStr === meetingDateStr;
+      }).length;
+
+      const totalActiveOnDate = Math.max(existingActiveBookings, activeMeetingsForDate);
+
+      if (totalActiveOnDate > 0) {
+        if (!holdIfOccupied) {
+          return {
+            conflict: true,
+            activeCount: totalActiveOnDate,
+            holdCount: existingHoldCount,
+          };
+        }
+
+        const cityLabel = villagePlace ? `${villagePlace}, ${district}` : `${district}, ${state}`;
+        const holdBooking = await tx.meetingBooking.create({
+          data: {
+            clientName: organizerName,
+            phoneNumber: organizerPhone || "N/A",
+            meetingDate: parsedDate,
+            meetingDateStr,
+            meetingCity: cityLabel,
+            meetingSession: meetingSession || "Morning",
+            travelMode: travelMode || "Car",
+            stayLocation: stayLocation || null,
+            status: "ON_HOLD",
+            holdReason: holdReason || `Requested date ${meetingDateStr} already has an active meeting`,
+            priority: "HIGH",
+            queuePosition: existingHoldCount + 1,
+            additionalNotes: `Hold Request | Convener: ${organizerName} | District: ${district} | State: ${state}`,
+            createdById: adminId,
+          },
+        });
+
+        return {
+          placedOnHold: true,
+          holdPosition: existingHoldCount + 1,
+          booking: holdBooking,
+        };
+      }
+
       const createdMeeting = await tx.meeting.create({
         data: {
           referenceId,
@@ -322,7 +405,6 @@ export async function POST(request: Request) {
         },
       });
 
-      // Dispatch Notification to the assigned leader
       await tx.notification.create({
         data: {
           recipientId: selectedLeader.id,
@@ -332,14 +414,57 @@ export async function POST(request: Request) {
         },
       });
 
-      return createdMeeting;
+      const cityLabel = villagePlace ? `${villagePlace}, ${district}` : `${district}, ${state}`;
+      await tx.meetingBooking.create({
+        data: {
+          clientName: organizerName,
+          phoneNumber: organizerPhone || "N/A",
+          meetingDate: parsedDate,
+          meetingDateStr,
+          meetingCity: cityLabel,
+          meetingSession: meetingSession || "Morning",
+          travelMode: travelMode || "Car",
+          stayLocation: stayLocation || null,
+          status: "WORK_IN_PROGRESS",
+          priority: "MEDIUM",
+          queuePosition: 0,
+          additionalNotes: `MTG:${referenceId} | Convener: ${organizerName} | District: ${district} | State: ${state}`,
+          createdById: adminId,
+        },
+      });
+
+      return { meeting: createdMeeting };
     });
+
+    if (txResult.conflict) {
+      return NextResponse.json(
+        {
+          error: `Date ${meetingDateStr} is already occupied by an active meeting. Place this request on Hold or choose another date.`,
+          occupied: true,
+          activeCount: txResult.activeCount,
+          holdCount: txResult.holdCount,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (txResult.placedOnHold) {
+      return NextResponse.json(
+        {
+          success: true,
+          placedOnHold: true,
+          message: `Date ${meetingDateStr} is occupied. Request for "${organizerName}" placed on Hold (#${txResult.holdPosition}).`,
+          booking: txResult.booking,
+        },
+        { status: 201 }
+      );
+    }
 
     return NextResponse.json(
       {
         success: true,
         message: `Meeting ${referenceId} created and assigned to ${selectedLeader.name}`,
-        meeting: result,
+        meeting: txResult.meeting,
       },
       { status: 201 }
     );

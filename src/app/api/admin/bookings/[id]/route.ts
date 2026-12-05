@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { parseAuthoritativeDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
@@ -10,13 +10,8 @@ export async function GET(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER", "COORDINATOR"]);
+    if (!authRes.ok) return authRes.response;
 
     const { id } = await props.params;
 
@@ -54,48 +49,232 @@ export async function PATCH(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = session.user as any;
+    const user = authRes.user;
     const { id } = await props.params;
     const body = await request.json();
     const { action, reason, ...updateFields } = body;
 
+    if (updateFields.meetingDateStr) {
+      const parsedIST = parseAuthoritativeDateIST(updateFields.meetingDateStr);
+      if (parsedIST) {
+        updateFields.meetingDate = parsedIST.date;
+      }
+    }
+
     const existingBooking = await prisma.meetingBooking.findUnique({
       where: { id },
+      include: {
+        verificationSheet: { select: { status: true } },
+      },
     });
 
     if (!existingBooking) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    // 1. ACTION: CONFIRM (Hold-to-Confirmed conversion or explicit confirmation)
+    // 0. ACTION: ASSIGN_DATE (Reassign an ON_HOLD request to an available date as WORK_IN_PROGRESS)
+    if (action === "ASSIGN_DATE") {
+      const targetDateStr = updateFields.meetingDateStr;
+      const targetSession = updateFields.meetingSession || existingBooking.meetingSession;
+      const parsedTargetIST = parseAuthoritativeDateIST(targetDateStr);
+      if (!parsedTargetIST) {
+        return NextResponse.json({ error: "A valid target meetingDateStr (YYYY-MM-DD) is required" }, { status: 400 });
+      }
+
+      const assignTx: any = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${targetDateStr}))`;
+
+        const conflicting = await tx.meetingBooking.findFirst({
+          where: {
+            meetingDateStr: targetDateStr,
+            status: { in: ["CONFIRMED", "WORK_IN_PROGRESS", "COMPLETED"] },
+            id: { not: id },
+          },
+        });
+        if (conflicting) {
+          return { conflict: conflicting };
+        }
+
+        const oldDateStr = existingBooking.meetingDateStr;
+        const isVerificationDrivenHold = Boolean(
+          existingBooking.additionalNotes?.includes("Hold Request") ||
+          existingBooking.additionalNotes?.includes("MTG:") ||
+          existingBooking.verificationSheetId
+        );
+        const hasExistingParentMeeting = Boolean(
+          existingBooking.additionalNotes?.includes("MTG:") || existingBooking.verificationSheetId
+        );
+
+        if (isVerificationDrivenHold && !hasExistingParentMeeting) {
+          if (!updateFields.leaderId || !updateFields.state || !updateFields.district) {
+            return {
+              validationError:
+                "Verification-driven Hold reassignment requires state, district, and leaderId to create and assign the parent Meeting.",
+            };
+          }
+        }
+
+        const preservedNotes = `${existingBooking.additionalNotes ? `${existingBooking.additionalNotes} | ` : ""}Originally requested: ${oldDateStr}`;
+
+        let createdMeeting: any = null;
+        if (updateFields.leaderId && updateFields.state && updateFields.district) {
+          const leader = await tx.user.findUnique({
+            where: { id: updateFields.leaderId },
+            select: { id: true, name: true, role: true, isActive: true },
+          });
+          if (!leader || !leader.isActive || !["STATE_LEADER", "ZONE_LEADER", "COORDINATOR"].includes(leader.role)) {
+            return {
+              validationError: "Selected assignee must be an active State Leader, Zonal Leader, or Coordinator.",
+            };
+          }
+            const year = new Date().getFullYear();
+            const count = await tx.meeting.count();
+            const refId = `MTG-${year}-${String(count + 1).padStart(5, "0")}-${Math.floor(100 + Math.random() * 900)}`;
+            createdMeeting = await tx.meeting.create({
+              data: {
+                referenceId: refId,
+                meetingDate: parsedTargetIST.date,
+                organizerName: existingBooking.clientName,
+                state: updateFields.state,
+                district: updateFields.district,
+                createdById: user.id,
+                currentAssigneeId: leader.id,
+                currentAssigneeRole: leader.role,
+                originalLeaderId: leader.id,
+                status: "ASSIGNED_TO_LEADER",
+                remarks: reason || `Reassigned from Hold date ${oldDateStr}`,
+              },
+            });
+            await tx.meetingAssignmentHistory.create({
+              data: {
+                meetingId: createdMeeting.id,
+                newAssigneeId: leader.id,
+                newRole: leader.role,
+                assignedById: user.id,
+                assignmentAction: "INITIAL_ADMIN_ASSIGNMENT",
+                status: "ASSIGNED_TO_LEADER",
+                remarks: `Hold request from ${oldDateStr} assigned to ${targetDateStr}`,
+              },
+            });
+            await tx.notification.create({
+              data: {
+                recipientId: leader.id,
+                senderId: user.id,
+                title: `New Meeting Assigned: ${refId}`,
+                message: `Admin assigned a meeting for "${existingBooking.clientName}" on ${targetDateStr} (originally requested ${oldDateStr}).`,
+              },
+            });
+        }
+
+        const finalNotes = createdMeeting
+          ? `MTG:${createdMeeting.referenceId} | ${preservedNotes}`
+          : preservedNotes;
+
+        const reassigned = await tx.meetingBooking.update({
+          where: { id },
+          data: {
+            status: "WORK_IN_PROGRESS",
+            meetingDateStr: targetDateStr,
+            meetingDate: parsedTargetIST.date,
+            meetingSession: targetSession,
+            queuePosition: 0,
+            additionalNotes: finalNotes,
+          },
+        });
+
+        // Reindex remaining ON_HOLD queue on the originally requested date
+        if (oldDateStr !== targetDateStr) {
+          const remainingHolds = await tx.meetingBooking.findMany({
+            where: { meetingDateStr: oldDateStr, status: "ON_HOLD" },
+            orderBy: [{ queuePosition: "asc" }, { createdAt: "asc" }],
+            select: { id: true },
+          });
+          for (let i = 0; i < remainingHolds.length; i++) {
+            await tx.meetingBooking.update({
+              where: { id: remainingHolds[i].id },
+              data: { queuePosition: i + 1 },
+            });
+          }
+        }
+
+        await tx.meetingBookingAudit.create({
+          data: {
+            meetingBookingId: id,
+            previousStatus: existingBooking.status,
+            newStatus: "WORK_IN_PROGRESS",
+            changedById: user.id,
+            reason: reason || `Assigned available date ${targetDateStr} (Originally requested: ${oldDateStr})`,
+          },
+        });
+
+        return { booking: reassigned, meeting: createdMeeting };
+      });
+
+      if (assignTx.validationError) {
+        return NextResponse.json({ error: assignTx.validationError }, { status: 400 });
+      }
+
+      if (assignTx.conflict) {
+        return NextResponse.json(
+          { error: `Conflict: ${targetDateStr} already has an active meeting for "${assignTx.conflict.clientName}".` },
+          { status: 409 }
+        );
+      }
+
+      return NextResponse.json({
+        message: `Hold request reassigned to ${targetDateStr} as Work In Progress.`,
+        booking: assignTx.booking,
+        meeting: assignTx.meeting,
+      });
+    }
+
+    // 1. ACTION: CONFIRM (Manual booking confirmation; never bypasses Verification)
     if (action === "CONFIRM") {
+      const isVerificationDriven = Boolean(
+        existingBooking.verificationSheetId ||
+        existingBooking.additionalNotes?.includes("Hold Request") ||
+        existingBooking.additionalNotes?.includes("MTG:")
+      );
+      if (
+        isVerificationDriven &&
+        existingBooking.verificationSheet?.status !== "COMPLETED"
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Verification-driven meetings cannot be confirmed manually until final Admin approval of the Verification Form.",
+          },
+          { status: 400 }
+        );
+      }
+
       const targetSession = updateFields.meetingSession || existingBooking.meetingSession;
       const targetDateStr = updateFields.meetingDateStr || existingBooking.meetingDateStr;
 
-      // Concurrency safe check within Prisma transaction
+      // Concurrency safe check within Prisma transaction with PostgreSQL advisory lock
       const result = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${targetDateStr}))`;
+
         const conflictingConfirmed = await tx.meetingBooking.findFirst({
           where: {
             meetingDateStr: targetDateStr,
-            meetingSession: targetSession,
-            status: "CONFIRMED",
+            status: { in: ["CONFIRMED", "WORK_IN_PROGRESS", "COMPLETED"] },
             id: { not: id },
           },
         });
 
         if (conflictingConfirmed) {
-          throw new Error(
-            `Conflict: ${targetSession} session on ${targetDateStr} is already confirmed for "${conflictingConfirmed.clientName}". Please cancel the existing meeting first or choose another session.`
-          );
+          return { conflict: conflictingConfirmed };
         }
+
+        const isReassignedDate = targetDateStr !== existingBooking.meetingDateStr;
+        const parsedTargetIST = parseAuthoritativeDateIST(targetDateStr);
+        const preservedNotes = isReassignedDate
+          ? `${existingBooking.additionalNotes ? `${existingBooking.additionalNotes} | ` : ""}Originally requested: ${existingBooking.meetingDateStr}`
+          : existingBooking.additionalNotes;
 
         const confirmedBooking = await tx.meetingBooking.update({
           where: { id },
@@ -106,6 +285,9 @@ export async function PATCH(
             cancelledReason: null,
             meetingSession: targetSession,
             meetingDateStr: targetDateStr,
+            meetingDate: parsedTargetIST?.date || existingBooking.meetingDate,
+            queuePosition: 0,
+            additionalNotes: preservedNotes,
           },
         });
 
@@ -115,16 +297,31 @@ export async function PATCH(
             previousStatus: existingBooking.status,
             newStatus: "CONFIRMED",
             changedById: user.id,
-            reason: reason || "Administrator approved booking and converted to CONFIRMED",
+            reason:
+              reason ||
+              (isReassignedDate
+                ? `Reassigned from ${existingBooking.meetingDateStr} to ${targetDateStr} and confirmed`
+                : "Administrator approved booking and converted to CONFIRMED"),
           },
         });
 
-        return confirmedBooking;
+        return { booking: confirmedBooking };
       });
 
+      if ((result as any).conflict) {
+        const c = (result as any).conflict;
+        return NextResponse.json(
+          {
+            error: `Conflict: ${targetSession} session on ${targetDateStr} already has an active meeting for "${c.clientName}" (${c.status}).`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const confirmed = (result as any).booking;
       return NextResponse.json({
-        message: `Successfully confirmed meeting for ${result.clientName}!`,
-        booking: result,
+        message: `Successfully confirmed meeting for ${confirmed.clientName}!`,
+        booking: confirmed,
       });
     }
 
@@ -207,6 +404,8 @@ export async function PATCH(
           clientName: updateFields.clientName !== undefined ? updateFields.clientName : undefined,
           phoneNumber: updateFields.phoneNumber !== undefined ? updateFields.phoneNumber : undefined,
           email: updateFields.email !== undefined ? updateFields.email : undefined,
+          meetingDateStr: updateFields.meetingDateStr !== undefined ? updateFields.meetingDateStr : undefined,
+          meetingDate: updateFields.meetingDate !== undefined ? updateFields.meetingDate : undefined,
           meetingCity: updateFields.meetingCity !== undefined ? updateFields.meetingCity : undefined,
           meetingSession: updateFields.meetingSession !== undefined ? updateFields.meetingSession : undefined,
           travelMode: updateFields.travelMode !== undefined ? updateFields.travelMode : undefined,

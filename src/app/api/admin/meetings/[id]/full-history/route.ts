@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession, canUserAccessReport } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -10,13 +9,9 @@ export async function GET(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER", "COORDINATOR"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     const { id: meetingId } = await props.params;
     const db = prisma as any;
@@ -35,13 +30,14 @@ export async function GET(
             phoneNumber: true,
             state: true,
             zone: true,
+            stateId: true,
+            zoneId: true,
+            parentZonalLeaderId: true,
           },
         },
         verificationSheet: {
           include: {
-            media: {
-              orderBy: { sortOrder: "asc" },
-            },
+            media: true,
             arrangedByPerson: true,
             meetingBookings: true,
             callAttempts: {
@@ -52,9 +48,7 @@ export async function GET(
         attendanceRecord: true,
         afterMeetingReport: {
           include: {
-            media: {
-              orderBy: { sortOrder: "asc" },
-            },
+            media: true,
           },
         },
         auditLogs: {
@@ -88,6 +82,10 @@ export async function GET(
 
     if (!meeting) {
       return NextResponse.json({ error: "Meeting record not found" }, { status: 404 });
+    }
+
+    if (!canUserAccessReport(user, meeting)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     return NextResponse.json({ meeting });

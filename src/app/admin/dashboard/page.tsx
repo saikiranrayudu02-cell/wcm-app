@@ -3,13 +3,15 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { 
   Users, FileSpreadsheet, Eye, UserPlus, Pencil, Trash2, 
   X, Save, FileText, ClipboardList, RefreshCw,
   Mail, Send, MessageSquare, CalendarCheck, Phone, BarChart3,
-  ShieldCheck, PhoneCall, KeyRound, Power, CheckCircle2, XCircle, Search, Layers, GitFork
+  ShieldCheck, PhoneCall, KeyRound, Power, CheckCircle2, XCircle, Search, Layers, GitFork, SlidersHorizontal, MoreVertical, MapPin, Droplet, Home
 } from "lucide-react";
 import { toast } from "sonner";
+import { AppPageHeader, AppBottomSheet, AppSegmentedTabs } from "@/components/ui/app-primitives";
 
 import { useUIStore } from "@/store/ui-store";
 import { translate, formatRoleBadge } from "@/lib/translations";
@@ -92,13 +94,32 @@ function AdminDashboardContent() {
   const [userStatusFilter, setUserStatusFilter] = useState("ALL");
   const [userStateFilter, setUserStateFilter] = useState("ALL");
   const [userZoneFilter, setUserZoneFilter] = useState("ALL");
+  const [userDistrictFilter, setUserDistrictFilter] = useState("ALL");
+  const [showUserFiltersSheet, setShowUserFiltersSheet] = useState(false);
   const [availableStates, setAvailableStates] = useState<any[]>([]);
   const [availableZones, setAvailableZones] = useState<any[]>([]);
+  const [availableDistricts, setAvailableDistricts] = useState<any[]>([]);
 
   // User form modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
+  const [profileUser, setProfileUser] = useState<any | null>(null);
+  const [actionMenuUser, setActionMenuUser] = useState<any | null>(null);
+
+  const getInitials = (name?: string | null, username?: string | null) => {
+    const src = (name || username || "U").trim();
+    const parts = src.split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return src.slice(0, 2).toUpperCase();
+  };
+
+  const formatGeoSummary = (u: any) => {
+    if (u.role === "ADMIN") return "National HQ";
+    return [u.displayState || u.state, u.displayZone || u.zone, u.displayDistrict || u.district]
+      .filter(Boolean)
+      .join(" • ") || "Unassigned";
+  };
 
   // Password reset modal state
   const [showResetModal, setShowResetModal] = useState(false);
@@ -121,6 +142,7 @@ function AdminDashboardContent() {
       if (userStatusFilter && userStatusFilter !== "ALL") params.set("status", userStatusFilter);
       if (userStateFilter && userStateFilter !== "ALL") params.set("state", userStateFilter);
       if (userZoneFilter && userZoneFilter !== "ALL") params.set("zone", userZoneFilter);
+      if (userDistrictFilter && userDistrictFilter !== "ALL") params.set("district", userDistrictFilter);
 
       const res = await fetch(`/api/admin/users?${params.toString()}`);
       if (!res.ok) throw new Error();
@@ -153,6 +175,8 @@ function AdminDashboardContent() {
     if (!userStateFilter || userStateFilter === "ALL") {
       setAvailableZones([]);
       setUserZoneFilter("ALL");
+      setAvailableDistricts([]);
+      setUserDistrictFilter("ALL");
       return;
     }
     const fetchZonesForFilter = async () => {
@@ -170,11 +194,29 @@ function AdminDashboardContent() {
   }, [userStateFilter]);
 
   useEffect(() => {
+    const fetchDistrictsForFilter = async () => {
+      try {
+        const params = new URLSearchParams();
+        if (userStateFilter && userStateFilter !== "ALL") params.set("stateName", userStateFilter);
+        if (userZoneFilter && userZoneFilter !== "ALL") params.set("zoneName", userZoneFilter);
+        const res = await fetch(`/api/admin/hierarchy/districts?${params.toString()}`);
+        if (res.ok) {
+          const data = await res.json();
+          setAvailableDistricts(data);
+        }
+      } catch {
+        console.error("Failed to load filter districts");
+      }
+    };
+    fetchDistrictsForFilter();
+  }, [userStateFilter, userZoneFilter]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       fetchUsers();
     }, 200);
     return () => clearTimeout(timer);
-  }, [userSearch, userRoleFilter, userStatusFilter, userStateFilter, userZoneFilter]);
+  }, [userSearch, userRoleFilter, userStatusFilter, userStateFilter, userZoneFilter, userDistrictFilter]);
 
   const handleToggleUserStatus = async (u: any) => {
     const nextStatus = !u.isActive;
@@ -384,155 +426,84 @@ function AdminDashboardContent() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 animate-fadeIn text-left">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <div>
-            <h2 className="text-base font-black text-slate-800 dark:text-white uppercase tracking-wider">
-              Admin Dashboard
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mt-1">
-              Manage system users, view submitted reports, and monitor activity.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="/find-people"
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card hover:bg-accent text-foreground px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-[0.98]"
-            >
-              <Users className="h-4 w-4" />
-              Find People
-            </a>
-
-            <button
-              onClick={() => {
-                fetchUsers();
-                fetchReports();
-                fetchNotifications();
-                fetchConfirmations();
-                toast.success("Dashboard data refreshed");
-              }}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.96]"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Refresh
-            </button>
-            
-            {activeTab === "users" && (
+      <PullToRefresh onRefresh={async () => { await Promise.all([fetchUsers(), fetchReports(), fetchNotifications(), fetchConfirmations()]); }}>
+      <div className="space-y-3 text-left">
+        {/* Compact Operational Header */}
+        <AppPageHeader
+          title={activeTab === "users" ? "People" : "Admin Operations"}
+          subtitle={
+            activeTab === "users"
+              ? `${usersList.length} accounts in directory`
+              : "Reports, analytics, messages & confirmations"
+          }
+          actions={
+            <>
               <button
-                onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-blue-700 transition-all shadow-sm cursor-pointer active:scale-[0.96]"
+                onClick={() => {
+                  fetchUsers();
+                  fetchReports();
+                  fetchNotifications();
+                  fetchConfirmations();
+                  toast.success("Refreshed");
+                }}
+                aria-label="Refresh"
+                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
               >
-                <UserPlus className="h-4 w-4" />
-                Create User
+                <RefreshCw className="h-4 w-4" />
               </button>
-            )}
-          </div>
-        </div>
+              {activeTab === "users" && (
+                <button
+                  onClick={() => setShowCreateModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3.5 h-9 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>Create User</span>
+                </button>
+              )}
+            </>
+          }
+        />
 
-        {/* App-Style Segmented Navigation Switcher */}
-        <div className="overflow-x-auto pb-1 max-w-full no-scrollbar">
-          <div className="flex border border-border bg-card p-1 rounded-2xl gap-1 w-max sm:w-fit shadow-xs">
-            <button
-              onClick={() => handleTabChange("users")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "users"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>Users</span>
-            </button>
-            <button
-              onClick={() => handleTabChange("reports")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "reports"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Reports</span>
-            </button>
-            <button
-              onClick={() => handleTabChange("analytics")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "analytics"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5" />
-              <span>Monthly Summary</span>
-            </button>
-            <button
-              onClick={() => handleTabChange("messages")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "messages"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <Mail className="h-3.5 w-3.5" />
-              <span>Messages</span>
-            </button>
-            <button
-              onClick={() => handleTabChange("confirmations")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "confirmations"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <CalendarCheck className="h-3.5 w-3.5" />
-              <span>Confirmations</span>
-            </button>
-          </div>
-        </div>
+        {/* Clean Non-Clipping Segmented Tabs */}
+        <AppSegmentedTabs
+          value={activeTab as "users" | "reports" | "analytics" | "messages" | "confirmations"}
+          onChange={(t) => handleTabChange(t)}
+          tabs={[
+            { id: "users", label: "People", count: usersList.length, icon: <Users className="h-3.5 w-3.5" /> },
+            { id: "reports", label: "Reports", count: reportsList.length, icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
+            { id: "analytics", label: "Summary", icon: <BarChart3 className="h-3.5 w-3.5" /> },
+            { id: "messages", label: "Messages", icon: <Mail className="h-3.5 w-3.5" /> },
+            { id: "confirmations", label: "Confirmations", icon: <CalendarCheck className="h-3.5 w-3.5" /> },
+          ]}
+        />
 
         {/* Tab Contents: Users */}
         {activeTab === "users" && (
-          <div className="space-y-4 text-left animate-fadeIn">
-            {/* View Mode Switcher and Create Button Bar */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-950 p-1 rounded-2xl border border-slate-200/60 dark:border-slate-800 self-start">
-                <button
-                  type="button"
-                  onClick={() => setUserViewMode("directory")}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-                    userViewMode === "directory"
-                      ? "bg-primary text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  Directory List
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUserViewMode("tree")}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-                    userViewMode === "tree"
-                      ? "bg-primary text-white shadow-xs"
-                      : "text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  <GitFork className="h-3.5 w-3.5" />
-                  Organizational Tree
-                </button>
+          <div className="space-y-3 text-left">
+            {/* Compact Real Hierarchy Stats & View Mode Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span>
+                  Active: <strong className="text-foreground">{usersList.filter((u) => u.isActive !== false).length}</strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Leaders: <strong className="text-foreground">{usersList.filter((u) => u.role === "STATE_LEADER" || u.role === "ZONE_LEADER").length}</strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Coordinators: <strong className="text-foreground">{usersList.filter((u) => u.role === "COORDINATOR").length}</strong>
+                </span>
               </div>
 
-              <div className="flex items-center gap-2 self-end sm:self-auto">
-                <button
-                  onClick={() => setShowCreateModal(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-black uppercase tracking-wider text-white transition-all shadow-sm shadow-blue-500/20 cursor-pointer active:scale-[0.96]"
-                >
-                  <UserPlus className="h-4 w-4" />
-                  Create New User
-                </button>
-              </div>
+              <AppSegmentedTabs
+                value={userViewMode}
+                onChange={(v) => setUserViewMode(v)}
+                tabs={[
+                  { id: "directory", label: "Directory", icon: <Users className="h-3.5 w-3.5" /> },
+                  { id: "tree", label: "Hierarchy", icon: <GitFork className="h-3.5 w-3.5" /> },
+                ]}
+              />
             </div>
 
             {/* Tree View */}
@@ -544,73 +515,142 @@ function AdminDashboardContent() {
               />
             ) : (
               /* Directory View */
-              <div className="space-y-4">
-                {/* Advanced Filter Bar */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-                  {/* Search */}
-                  <div className="relative">
-                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <div className="space-y-3">
+                {/* Search Bar + Single Filter Sheet Trigger */}
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
                       type="text"
                       placeholder="Search name, username, phone..."
                       value={userSearch}
                       onChange={(e) => setUserSearch(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      className="w-full h-11 rounded-xl border border-border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/25"
                     />
                   </div>
-
-                  {/* Role Filter */}
-                  <select
-                    value={userRoleFilter}
-                    onChange={(e) => setUserRoleFilter(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => setShowUserFiltersSheet(true)}
+                    className="inline-flex items-center gap-1.5 h-11 px-3.5 rounded-xl border border-border bg-card hover:bg-accent text-xs font-semibold text-foreground cursor-pointer shrink-0"
                   >
-                    <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">All Roles</option>
-                    <option value="STATE_LEADER" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">State Leader</option>
-                    <option value="ZONE_LEADER" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Zonal Leader</option>
-                    <option value="COORDINATOR" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Coordinator</option>
-                    <option value="ADMIN" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Admin</option>
-                  </select>
-
-                  {/* Status Filter */}
-                  <select
-                    value={userStatusFilter}
-                    onChange={(e) => setUserStatusFilter(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 cursor-pointer"
-                  >
-                    <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">All Statuses</option>
-                    <option value="ACTIVE" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Active Accounts</option>
-                    <option value="INACTIVE" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Deactivated Accounts</option>
-                  </select>
-
-                  {/* State Filter */}
-                  <select
-                    value={userStateFilter}
-                    onChange={(e) => {
-                      setUserStateFilter(e.target.value);
-                      setUserZoneFilter("ALL");
-                    }}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 cursor-pointer"
-                  >
-                    <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">All States</option>
-                    {availableStates.map((s) => (
-                      <option key={s.id} value={s.name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{s.name}</option>
-                    ))}
-                  </select>
-
-                  {/* Zone Filter */}
-                  <select
-                    value={userZoneFilter}
-                    onChange={(e) => setUserZoneFilter(e.target.value)}
-                    disabled={!userStateFilter || userStateFilter === "ALL" || availableZones.length === 0}
-                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 cursor-pointer disabled:opacity-50"
-                  >
-                    <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">All Zones</option>
-                    {availableZones.map((z) => (
-                      <option key={z.id} value={z.name} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{z.name}</option>
-                    ))}
-                  </select>
+                    <SlidersHorizontal className="h-4 w-4 text-primary" />
+                    <span>Filter</span>
+                    {[userRoleFilter, userStatusFilter, userStateFilter, userZoneFilter, userDistrictFilter].filter((f) => f && f !== "ALL").length > 0 && (
+                      <span className="h-5 min-w-5 px-1 rounded-full bg-primary text-white text-[10px] font-semibold flex items-center justify-center">
+                        {[userRoleFilter, userStatusFilter, userStateFilter, userZoneFilter, userDistrictFilter].filter((f) => f && f !== "ALL").length}
+                      </span>
+                    )}
+                  </button>
                 </div>
+
+                {/* Filter Bottom Sheet */}
+                <AppBottomSheet
+                  open={showUserFiltersSheet}
+                  onClose={() => setShowUserFiltersSheet(false)}
+                  title="Filter People"
+                  subtitle="Narrow directory by role, account status, and hierarchy"
+                  footer={
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserRoleFilter("ALL");
+                          setUserStatusFilter("ALL");
+                          setUserStateFilter("ALL");
+                          setUserZoneFilter("ALL");
+                          setUserDistrictFilter("ALL");
+                        }}
+                        className="flex-1 h-11 rounded-xl border border-border bg-background text-xs font-semibold text-foreground hover:bg-accent cursor-pointer"
+                      >
+                        Reset All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowUserFiltersSheet(false)}
+                        className="flex-1 h-11 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-hover cursor-pointer"
+                      >
+                        Show Results ({usersList.length})
+                      </button>
+                    </div>
+                  }
+                >
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground mb-1">Role</label>
+                      <select
+                        value={userRoleFilter}
+                        onChange={(e) => setUserRoleFilter(e.target.value)}
+                        className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                      >
+                        <option value="ALL">All Roles</option>
+                        <option value="STATE_LEADER">State Leader</option>
+                        <option value="ZONE_LEADER">Zonal Leader</option>
+                        <option value="COORDINATOR">Coordinator</option>
+                        <option value="ADMIN">Admin</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground mb-1">Account Status</label>
+                      <select
+                        value={userStatusFilter}
+                        onChange={(e) => setUserStatusFilter(e.target.value)}
+                        className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                      >
+                        <option value="ALL">All Statuses</option>
+                        <option value="ACTIVE">Active Accounts</option>
+                        <option value="INACTIVE">Deactivated Accounts</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground mb-1">State</label>
+                      <select
+                        value={userStateFilter}
+                        onChange={(e) => {
+                          setUserStateFilter(e.target.value);
+                          setUserZoneFilter("ALL");
+                          setUserDistrictFilter("ALL");
+                        }}
+                        className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                      >
+                        <option value="ALL">All States</option>
+                        {availableStates.map((s) => (
+                          <option key={s.id} value={s.name}>{s.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground mb-1">Zone</label>
+                      <select
+                        value={userZoneFilter}
+                        onChange={(e) => {
+                          setUserZoneFilter(e.target.value);
+                          setUserDistrictFilter("ALL");
+                        }}
+                        disabled={!userStateFilter || userStateFilter === "ALL" || availableZones.length === 0}
+                        className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground disabled:opacity-50"
+                      >
+                        <option value="ALL">All Zones</option>
+                        {availableZones.map((z) => (
+                          <option key={z.id} value={z.name}>{z.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-muted-foreground mb-1">District</label>
+                      <select
+                        value={userDistrictFilter}
+                        onChange={(e) => setUserDistrictFilter(e.target.value)}
+                        disabled={availableDistricts.length === 0}
+                        className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground disabled:opacity-50"
+                      >
+                        <option value="ALL">All Districts</option>
+                        {availableDistricts.map((d) => (
+                          <option key={d.id} value={d.name}>{d.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </AppBottomSheet>
 
                 {/* Directory Table */}
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm overflow-hidden text-left">
@@ -623,91 +663,74 @@ function AdminDashboardContent() {
                     <div className="py-12 text-center text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider italic">No Users Found Matching Filters</div>
                   ) : (
                     <>
-                      {/* Mobile Cards (Phone View: < md) */}
-                      <div className="md:hidden space-y-3 p-3">
+                      {/* Mobile Compact Directory Rows (< md) */}
+                      <div className="md:hidden divide-y divide-border/60">
                         {usersList.map((u) => (
                           <div
                             key={u.id}
-                            className={`p-4 rounded-2xl border space-y-3 shadow-xs ${
-                              u.isActive
-                                ? "bg-slate-50/60 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
-                                : "bg-red-50/30 dark:bg-red-950/10 border-red-200/60 dark:border-red-900/30"
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setProfileUser(u)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setProfileUser(u);
+                              }
+                            }}
+                            className={`px-3.5 py-3 flex items-center gap-3 transition-colors cursor-pointer active:bg-accent/60 hover:bg-accent/30 ${
+                              !u.isActive ? "bg-red-50/30 dark:bg-red-950/10" : ""
                             }`}
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <h4 className="text-sm font-black text-slate-800 dark:text-white">
+                            {/* Avatar / Photo + Status Dot */}
+                            <div className="relative shrink-0">
+                              {u.image ? (
+                                <img
+                                  src={u.image}
+                                  alt={u.name || u.username}
+                                  className="h-10 w-10 rounded-full object-cover border border-border"
+                                />
+                              ) : (
+                                <div className="h-10 w-10 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-xs font-bold">
+                                  {getInitials(u.name, u.username)}
+                                </div>
+                              )}
+                              <span
+                                title={u.isActive ? "Active" : "Deactivated"}
+                                className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card ${
+                                  u.isActive ? "bg-emerald-500" : "bg-red-500"
+                                }`}
+                              />
+                            </div>
+
+                            {/* Name, Role, Geography, Status */}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-sm font-semibold text-foreground truncate">
                                   {u.name || u.username}
-                                </h4>
-                                <span className="text-[11px] text-slate-400 font-semibold block">
-                                  @{u.username}
                                 </span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
                                 <RoleBadge role={u.role} size="xs" />
-                                {u.isActive ? (
-                                  <span className="text-[9px] font-black uppercase text-emerald-600 dark:text-emerald-400">Active</span>
-                                ) : (
-                                  <span className="text-[9px] font-black uppercase text-red-500">Deactivated</span>
-                                )}
                               </div>
-                            </div>
-
-                            <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300 border-y border-slate-200/60 dark:border-slate-800/60 py-2">
-                              {u.phoneNumber && (
-                                <div className="flex items-center justify-between">
-                                  <span className="text-slate-400 font-semibold">Phone:</span>
-                                  <a href={`tel:${u.phoneNumber}`} className="text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
-                                    <Phone className="h-3 w-3" />
-                                    {u.phoneNumber}
-                                  </a>
-                                </div>
-                              )}
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="text-slate-400 font-semibold">Hierarchy:</span>
-                                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                                  {u.role === "ADMIN" ? "National Headquarters / Central" : `${u.displayState || u.state || "All"} ${u.displayZone ? `• ${u.displayZone}` : ""} ${u.displayDistrict ? `• ${u.displayDistrict}` : ""}`}
+                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground truncate mt-0.5">
+                                <span className="truncate">{formatGeoSummary(u)}</span>
+                                <span>•</span>
+                                <span className={u.isActive ? "text-emerald-600 dark:text-emerald-400 font-medium shrink-0" : "text-red-500 font-medium shrink-0"}>
+                                  {u.isActive ? "Active" : "Inactive"}
                                 </span>
                               </div>
-                              {u.role === "COORDINATOR" && u.parentZonalLeader && (
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="text-slate-400 font-semibold">Zonal Leader:</span>
-                                  <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                                    {u.parentZonalLeader.name} (@{u.parentZonalLeader.username})
-                                  </span>
-                                </div>
-                              )}
                             </div>
 
-                            <div className="flex items-center justify-end gap-1.5 pt-1">
-                              <button
-                                onClick={() => handleEditUserClick(u)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 cursor-pointer"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                                Edit
-                              </button>
-                              <button
-                                onClick={() => handleOpenResetPassword(u)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-blue-50 dark:bg-blue-950/30 px-3 py-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-100 cursor-pointer"
-                              >
-                                <KeyRound className="h-3.5 w-3.5" />
-                                Password
-                              </button>
-                              {u.role !== "ADMIN" && (
-                                <button
-                                  onClick={() => handleToggleUserStatus(u)}
-                                  className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                                    u.isActive
-                                      ? "bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 hover:bg-red-100"
-                                      : "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100"
-                                  }`}
-                                >
-                                  <Power className="h-3.5 w-3.5" />
-                                  {u.isActive ? "Deactivate" : "Activate"}
-                                </button>
-                              )}
-                            </div>
+                            {/* 3-Dot Contextual Menu */}
+                            <button
+                              type="button"
+                              aria-label={`Actions for ${u.name || u.username}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActionMenuUser(u);
+                              }}
+                              className="h-9 w-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0 cursor-pointer"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </button>
                           </div>
                         ))}
                       </div>
@@ -716,46 +739,56 @@ function AdminDashboardContent() {
                       <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left border-collapse text-sm">
                           <thead>
-                            <tr className="bg-slate-100 dark:bg-[#202024] border-b border-slate-200 dark:border-[#38383e] text-slate-900 dark:text-white font-black uppercase tracking-wider text-[11px]">
-                              <th className="px-6 py-4 text-slate-900 dark:text-white">User Details</th>
-                              <th className="px-6 py-4 text-slate-900 dark:text-white">Role</th>
-                              <th className="px-6 py-4 text-slate-900 dark:text-white">Hierarchy Assignment</th>
-                              <th className="px-6 py-4 text-slate-900 dark:text-white">Parent Zonal Leader</th>
-                              <th className="px-6 py-4 text-center text-slate-900 dark:text-white">Status</th>
-                              <th className="px-6 py-4 text-right text-slate-900 dark:text-white">Actions</th>
+                            <tr className="bg-slate-100 dark:bg-[#202024] border-b border-slate-200 dark:border-[#38383e] text-slate-900 dark:text-white font-semibold text-xs">
+                              <th className="px-5 py-3.5 text-slate-900 dark:text-white">Person</th>
+                              <th className="px-5 py-3.5 text-slate-900 dark:text-white">Role</th>
+                              <th className="px-5 py-3.5 text-slate-900 dark:text-white">Hierarchy Assignment</th>
+                              <th className="px-5 py-3.5 text-slate-900 dark:text-white">Parent Zonal Leader</th>
+                              <th className="px-5 py-3.5 text-center text-slate-900 dark:text-white">Status</th>
+                              <th className="px-5 py-3.5 text-right text-slate-900 dark:text-white">Actions</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-800 dark:text-slate-100">
                             {usersList.map((u) => (
                               <tr
                                 key={u.id}
-                                className={`transition-colors ${
+                                onClick={() => setProfileUser(u)}
+                                className={`transition-colors cursor-pointer ${
                                   u.isActive
-                                    ? "hover:bg-slate-50/70 dark:hover:bg-slate-800/60"
+                                    ? "hover:bg-slate-50/80 dark:hover:bg-slate-800/60"
                                     : "bg-red-50/20 dark:bg-red-950/10 hover:bg-red-50/40 opacity-80"
                                 }`}
                               >
-                                <td className="px-6 py-4">
-                                  <span className="font-bold text-slate-900 dark:text-white block">{u.name || u.username}</span>
-                                  <span className="text-[11px] text-slate-500 dark:text-slate-300 block font-medium">@{u.username}</span>
-                                  {u.phoneNumber && (
-                                    <span className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold flex items-center gap-1 mt-0.5">
-                                      <Phone className="h-3 w-3" />
-                                      {u.phoneNumber}
-                                    </span>
-                                  )}
+                                <td className="px-5 py-3.5">
+                                  <div className="flex items-center gap-3">
+                                    {u.image ? (
+                                      <img
+                                        src={u.image}
+                                        alt={u.name || u.username}
+                                        className="h-9 w-9 rounded-full object-cover border border-border shrink-0"
+                                      />
+                                    ) : (
+                                      <div className="h-9 w-9 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-xs font-bold shrink-0">
+                                        {getInitials(u.name, u.username)}
+                                      </div>
+                                    )}
+                                    <div className="min-w-0">
+                                      <span className="font-semibold text-slate-900 dark:text-white block truncate">{u.name || u.username}</span>
+                                      <span className="text-[11px] text-slate-500 dark:text-slate-300 block font-medium">@{u.username}</span>
+                                    </div>
+                                  </div>
                                 </td>
-                                <td className="px-6 py-4">
+                                <td className="px-5 py-3.5">
                                   <RoleBadge role={u.role} size="sm" />
                                 </td>
-                                <td className="px-6 py-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                <td className="px-5 py-3.5 text-xs font-medium text-slate-600 dark:text-slate-300">
                                   {u.role === "ADMIN" ? (
-                                    <span className="text-slate-400 italic">National Headquarters / Central</span>
+                                    <span className="text-slate-400">National Headquarters</span>
                                   ) : (
                                     <div className="space-y-0.5">
-                                      <span className="font-bold block text-slate-800 dark:text-white">{u.displayState || u.state || "All States"}</span>
+                                      <span className="font-semibold block text-slate-800 dark:text-white">{u.displayState || u.state || "All States"}</span>
                                       {(u.displayZone || u.zone) && (
-                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">Zone: {u.displayZone || u.zone}</span>
+                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Zone: {u.displayZone || u.zone}</span>
                                       )}
                                       {(u.displayDistrict || u.district) && (
                                         <span className="text-[10px] text-slate-400 block">District: {u.displayDistrict || u.district}</span>
@@ -763,61 +796,43 @@ function AdminDashboardContent() {
                                     </div>
                                   )}
                                 </td>
-                                <td className="px-6 py-4 text-xs">
+                                <td className="px-5 py-3.5 text-xs">
                                   {u.role === "COORDINATOR" ? (
                                     u.parentZonalLeader ? (
                                       <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/50 dark:border-emerald-700/50 text-emerald-800 dark:text-emerald-300">
-                                        <span className="font-black block text-[11px]">{u.parentZonalLeader.name}</span>
-                                        <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400 font-medium block">@{u.parentZonalLeader.username}</span>
+                                        <span className="font-semibold block text-[11px]">{u.parentZonalLeader.name}</span>
+                                        <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400 block">@{u.parentZonalLeader.username}</span>
                                       </div>
                                     ) : (
-                                      <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold italic">Unassigned</span>
+                                      <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">Unassigned</span>
                                     )
                                   ) : (
-                                    <span className="text-slate-400 text-xs italic">—</span>
+                                    <span className="text-slate-400 text-xs">—</span>
                                   )}
                                 </td>
-                                <td className="px-6 py-4 text-center">
+                                <td className="px-5 py-3.5 text-center">
                                   {u.isActive ? (
-                                    <span className="inline-flex rounded-full bg-emerald-500/15 dark:bg-emerald-500/25 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 dark:border-emerald-400/40">
+                                    <span className="inline-flex rounded-full bg-emerald-500/15 dark:bg-emerald-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                                       Active
                                     </span>
                                   ) : (
-                                    <span className="inline-flex rounded-full bg-red-500/15 dark:bg-red-500/25 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-red-600 dark:text-red-300 border border-red-500/30 dark:border-red-400/40">
+                                    <span className="inline-flex rounded-full bg-red-500/15 dark:bg-red-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-red-600 dark:text-red-300 border border-red-500/30">
                                       Deactivated
                                     </span>
                                   )}
                                 </td>
-                                <td className="px-6 py-4 text-right">
-                                  <div className="flex items-center justify-end gap-1">
-                                    <button
-                                      title="Edit User"
-                                      onClick={() => handleEditUserClick(u)}
-                                      className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 hover:text-slate-700 cursor-pointer transition-colors"
-                                    >
-                                      <Pencil className="h-4 w-4" />
-                                    </button>
-                                    <button
-                                      title="Reset Password"
-                                      onClick={() => handleOpenResetPassword(u)}
-                                      className="rounded-xl p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer transition-colors"
-                                    >
-                                      <KeyRound className="h-4 w-4" />
-                                    </button>
-                                    {u.role !== "ADMIN" && (
-                                      <button
-                                        title={u.isActive ? "Deactivate User" : "Reactivate User"}
-                                        onClick={() => handleToggleUserStatus(u)}
-                                        className={`rounded-xl p-2 cursor-pointer transition-colors ${
-                                          u.isActive
-                                            ? "text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20"
-                                            : "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20"
-                                        }`}
-                                      >
-                                        <Power className="h-4 w-4" />
-                                      </button>
-                                    )}
-                                  </div>
+                                <td className="px-5 py-3.5 text-right">
+                                  <button
+                                    type="button"
+                                    aria-label={`Actions for ${u.name || u.username}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActionMenuUser(u);
+                                    }}
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white cursor-pointer transition-colors"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </button>
                                 </td>
                               </tr>
                             ))}
@@ -827,6 +842,224 @@ function AdminDashboardContent() {
                     </>
                   )}
                 </div>
+
+                {/* Contextual Three-Dot Action Sheet */}
+                <AppBottomSheet
+                  open={!!actionMenuUser}
+                  onClose={() => setActionMenuUser(null)}
+                  title={actionMenuUser?.name || actionMenuUser?.username || "User Actions"}
+                  subtitle={actionMenuUser ? `@${actionMenuUser.username} • ${formatGeoSummary(actionMenuUser)}` : undefined}
+                >
+                  {actionMenuUser && (
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = actionMenuUser;
+                          setActionMenuUser(null);
+                          setProfileUser(target);
+                        }}
+                        className="w-full h-11 px-3.5 rounded-xl flex items-center gap-3 text-sm font-medium text-foreground hover:bg-accent transition-colors cursor-pointer text-left"
+                      >
+                        <Eye className="h-4 w-4 text-primary" />
+                        <span>View Complete Profile</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = actionMenuUser;
+                          setActionMenuUser(null);
+                          handleEditUserClick(target);
+                        }}
+                        className="w-full h-11 px-3.5 rounded-xl flex items-center gap-3 text-sm font-medium text-foreground hover:bg-accent transition-colors cursor-pointer text-left"
+                      >
+                        <Pencil className="h-4 w-4 text-slate-500" />
+                        <span>Edit User Details</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = actionMenuUser;
+                          setActionMenuUser(null);
+                          handleOpenResetPassword(target);
+                        }}
+                        className="w-full h-11 px-3.5 rounded-xl flex items-center gap-3 text-sm font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors cursor-pointer text-left"
+                      >
+                        <KeyRound className="h-4 w-4" />
+                        <span>Reset Password</span>
+                      </button>
+                      {actionMenuUser.role !== "ADMIN" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = actionMenuUser;
+                            setActionMenuUser(null);
+                            handleToggleUserStatus(target);
+                          }}
+                          className={`w-full h-11 px-3.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors cursor-pointer text-left ${
+                            actionMenuUser.isActive
+                              ? "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                              : "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                          }`}
+                        >
+                          <Power className="h-4 w-4" />
+                          <span>{actionMenuUser.isActive ? "Deactivate Account" : "Activate Account"}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </AppBottomSheet>
+
+                {/* Complete User Profile Sheet (Row Tap) */}
+                <AppBottomSheet
+                  open={!!profileUser}
+                  onClose={() => setProfileUser(null)}
+                  title={profileUser?.name || profileUser?.username || "User Profile"}
+                  subtitle={profileUser ? `@${profileUser.username}` : undefined}
+                  footer={
+                    profileUser ? (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = profileUser;
+                            setProfileUser(null);
+                            handleEditUserClick(target);
+                          }}
+                          className="flex-1 h-11 rounded-xl border border-border bg-background hover:bg-accent text-xs font-semibold text-foreground inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = profileUser;
+                            setProfileUser(null);
+                            handleOpenResetPassword(target);
+                          }}
+                          className="flex-1 h-11 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>Password</span>
+                        </button>
+                        {profileUser.role !== "ADMIN" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = profileUser;
+                              setProfileUser(null);
+                              handleToggleUserStatus(target);
+                            }}
+                            className={`h-11 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                              profileUser.isActive
+                                ? "bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 hover:bg-red-100"
+                                : "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100"
+                            }`}
+                          >
+                            <Power className="h-3.5 w-3.5" />
+                            <span>{profileUser.isActive ? "Deactivate" : "Activate"}</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : undefined
+                  }
+                >
+                  {profileUser && (
+                    <div className="space-y-4">
+                      {/* Identity Header */}
+                      <div className="flex items-center gap-3.5 p-3 rounded-2xl bg-muted/50 border border-border/60">
+                        {profileUser.image ? (
+                          <img
+                            src={profileUser.image}
+                            alt={profileUser.name || profileUser.username}
+                            className="h-14 w-14 rounded-2xl object-cover border border-border shrink-0"
+                          />
+                        ) : (
+                          <div className="h-14 w-14 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center text-base font-bold shrink-0">
+                            {getInitials(profileUser.name, profileUser.username)}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <h3 className="text-base font-semibold text-foreground truncate">
+                            {profileUser.name || profileUser.username}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <RoleBadge role={profileUser.role} size="xs" />
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                profileUser.isActive
+                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                  : "bg-red-500/15 text-red-600 dark:text-red-400"
+                              }`}
+                            >
+                              {profileUser.isActive ? "Active" : "Deactivated"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Details Grid */}
+                      <div className="divide-y divide-border/60 rounded-2xl border border-border/60 bg-background">
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-muted-foreground flex items-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5" />
+                            Mobile
+                          </span>
+                          {profileUser.phoneNumber ? (
+                            <a href={`tel:${profileUser.phoneNumber}`} className="font-semibold text-primary">
+                              {profileUser.phoneNumber}
+                            </a>
+                          ) : (
+                            <span className="text-muted-foreground">Not provided</span>
+                          )}
+                        </div>
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-muted-foreground flex items-center gap-1.5">
+                            <Mail className="h-3.5 w-3.5" />
+                            Email
+                          </span>
+                          <span className="font-medium text-foreground truncate">{profileUser.email || "Not provided"}</span>
+                        </div>
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-muted-foreground flex items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5" />
+                            Assignment
+                          </span>
+                          <span className="font-medium text-foreground text-right">{formatGeoSummary(profileUser)}</span>
+                        </div>
+                        {profileUser.role === "COORDINATOR" && (
+                          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                            <span className="text-muted-foreground">Parent Zonal Leader</span>
+                            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                              {profileUser.parentZonalLeader
+                                ? `${profileUser.parentZonalLeader.name} (@${profileUser.parentZonalLeader.username})`
+                                : "Unassigned"}
+                            </span>
+                          </div>
+                        )}
+                        {profileUser.bloodGroup && (
+                          <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                            <span className="text-muted-foreground flex items-center gap-1.5">
+                              <Droplet className="h-3.5 w-3.5" />
+                              Blood Group
+                            </span>
+                            <span className="font-semibold text-foreground">{profileUser.bloodGroup}</span>
+                          </div>
+                        )}
+                        {profileUser.address && (
+                          <div className="px-3.5 py-2.5 space-y-1 text-xs">
+                            <span className="text-muted-foreground flex items-center gap-1.5">
+                              <Home className="h-3.5 w-3.5" />
+                              Residential Address
+                            </span>
+                            <p className="font-medium text-foreground">{profileUser.address}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </AppBottomSheet>
               </div>
             )}
           </div>
@@ -1276,8 +1509,9 @@ function AdminDashboardContent() {
 
       {/* Modal: Review Confirmation Request */}
       {showConfirmModal && selectedConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 dark:border-slate-800 text-left max-h-[90vh] overflow-y-auto animate-modal my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
+            <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
                 <CalendarCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
@@ -1369,6 +1603,7 @@ function AdminDashboardContent() {
           </div>
         </div>
       )}
+      </PullToRefresh>
     </DashboardLayout>
   );
 }

@@ -102,37 +102,36 @@ export function FormTrackingTable({
       {/* Table Header & Search/Filter Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-border/30">
         <div>
-          <h3 className="text-xs font-black uppercase tracking-widest text-foreground flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
             <FileText className="h-4 w-4 text-primary" />
             {title}
           </h3>
           {subtitle && (
-            <p className="text-[11px] text-foreground/50 mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               {subtitle}
             </p>
           )}
         </div>
 
         {/* Search & Status Filter */}
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          <div className="relative">
-            <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-foreground/40" />
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:flex-initial">
+            <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reports, convener, location..."
-              className="h-8 pl-8 pr-3 rounded-xl border border-border/60 bg-accent/30 text-xs text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-1 focus:ring-primary w-48 sm:w-60"
+              placeholder="Search reports, convener..."
+              className="h-9 pl-8 pr-3 rounded-xl border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 w-full md:w-56"
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <Filter className="h-3.5 w-3.5 text-foreground/40 shrink-0" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-xl border border-border/60 bg-accent/30 text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-            >
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by stage"
+            className="h-9 px-2.5 rounded-xl border border-border bg-background text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer shrink-0"
+          >
               <option value="ALL">All Stages</option>
               <option value="SUBMITTED">Under Zone Review</option>
               <option value="FORWARDED_TO_STATE">Under State Review</option>
@@ -141,19 +140,20 @@ export function FormTrackingTable({
               <option value="REJECTED">Returned for Corrections</option>
               <option value="PENDING">Pending Drafts</option>
             </select>
-          </div>
         </div>
       </div>
 
       {/* Main Table / Card Content */}
       {loading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-2 text-foreground/40">
+        <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-          <span className="text-xs font-bold uppercase tracking-wider">Loading reports...</span>
+          <span className="text-xs font-medium">Loading reports...</span>
         </div>
       ) : filteredReports.length === 0 ? (
-        <div className="py-12 text-center text-xs text-foreground/40 font-bold uppercase tracking-wider italic">
-          {reports.length === 0 ? "No reports found for this role." : "No reports matching the active filter."}
+        <div className="py-10 text-center text-xs text-muted-foreground font-medium">
+          {reports.length === 0
+            ? (currentRole === "COORDINATOR" ? "No assigned meetings yet." : "No reports found for this role.")
+            : "No reports matching the active filter."}
         </div>
       ) : (
         <>

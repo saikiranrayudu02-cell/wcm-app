@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,13 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+
     const { id } = await params;
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
+      return NextResponse.json({ error: "Invalid recording ID" }, { status: 400 });
+    }
     const { searchParams } = new URL(request.url);
     const token = searchParams.get("token") || "";
 

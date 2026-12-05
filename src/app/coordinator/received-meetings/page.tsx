@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { 
   Inbox, Calendar, MapPin, User, Shield, 
-  FileCheck, History, Loader2, AlertCircle, Play, ArrowRight
+  FileCheck, History, Loader2, AlertCircle, Play, ArrowRight, RefreshCw
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRoleBadge } from "@/lib/translations";
 import { MeetingAssignmentHistoryModal } from "@/components/meeting-assignment-history-modal";
+import { AppPageHeader } from "@/components/ui/app-primitives";
 
 export default function CoordinatorReceivedMeetingsPage() {
   return (
@@ -96,30 +97,23 @@ function CoordinatorReceivedMeetingsContent() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 animate-fadeIn text-left pb-16">
+      <div className="space-y-4 animate-fadeIn text-left pb-16">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                <Inbox className="h-5 w-5" />
-              </span>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white uppercase tracking-wider">
-                Received Meetings
-              </h1>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-1">
-              Meetings forwarded to you by regional leaders. Open the assigned meeting to begin local coordination and submit the Verification Sheet.
-            </p>
-          </div>
-
-          <button
-            onClick={fetchReceivedMeetings}
-            className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer self-start sm:self-auto"
-          >
-            Refresh
-          </button>
-        </div>
+        <AppPageHeader
+          title="Received Meetings"
+          subtitle="Meetings assigned to you for local coordination"
+          icon={<Inbox className="h-4.5 w-4.5" />}
+          actions={
+            <button
+              type="button"
+              onClick={fetchReceivedMeetings}
+              aria-label="Refresh"
+              className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          }
+        />
 
         {/* Workflow reminder alert */}
         <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-3 text-xs">

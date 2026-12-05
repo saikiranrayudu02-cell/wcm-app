@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { formatDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
@@ -12,15 +12,9 @@ export async function POST(
   try {
     const { id: meetingId } = await params;
 
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, id: userId, name: userName } = session.user as any;
+    const authResult = await requireActiveSession(["COORDINATOR", "ADMIN"]);
+    if (!authResult.ok) return authResult.response;
+    const { role, id: userId, name: userName } = authResult.user;
 
     // Retrieve meeting record
     const meeting = await prisma.meeting.findUnique({
@@ -68,7 +62,7 @@ export async function POST(
                 state: meeting.state,
                 district: meeting.district,
                 contactNumber: "",
-                meetingDates: new Date(meeting.meetingDate).toISOString().split("T")[0],
+                meetingDates: formatDateIST(meeting.meetingDate),
                 numberOfDays: 1,
                 expectedAttendance: 0,
                 yearsOfMinistry: 0,

@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { formatDateIST, parseAuthoritativeDateIST } from "../src/lib/date-ist";
+import { canUserAccessReport, AuthenticatedUser } from "../src/lib/auth-guards";
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`✓ ${name}`);
+}
+
+// 1. Asia/Kolkata date-only integrity (no UTC -1 day shift)
+test("formatDateIST preserves date-only strings without UTC shift", () => {
+  assert.equal(formatDateIST("2026-12-25"), "2026-12-25");
+  // Midnight IST (18:30Z previous day) must still resolve to 2026-12-25 in IST
+  assert.equal(formatDateIST("2026-12-24T18:30:00.000Z"), "2026-12-25");
+});
+
+test("parseAuthoritativeDateIST rejects missing/invalid dates instead of inventing today", () => {
+  assert.equal(parseAuthoritativeDateIST(null), null);
+  assert.equal(parseAuthoritativeDateIST(""), null);
+  assert.equal(parseAuthoritativeDateIST("not-a-date"), null);
+  const valid = parseAuthoritativeDateIST("2026-12-25");
+  assert.ok(valid);
+  assert.equal(valid.dateStr, "2026-12-25");
+});
+
+// 2. RBAC & Cross-Territory IDOR checks
+const adminUser: AuthenticatedUser = {
+  id: "u-admin",
+  username: "admin",
+  name: "Admin",
+  role: "ADMIN",
+  isActive: true,
+  state: null,
+  zone: null,
+  district: null,
+  part: null,
+  stateId: null,
+  zoneId: null,
+  districtId: null,
+  parentZonalLeaderId: null,
+};
+
+const apStateLeader: AuthenticatedUser = {
+  ...adminUser,
+  id: "u-sl-ap",
+  username: "stateleader",
+  role: "STATE_LEADER",
+  state: "Andhra Pradesh",
+  stateId: "state-ap",
+};
+
+const apZone3Leader: AuthenticatedUser = {
+  ...adminUser,
+  id: "u-zl-3",
+  username: "zoneleader",
+  role: "ZONE_LEADER",
+  state: "Andhra Pradesh",
+  zone: "Zone 3",
+  stateId: "state-ap",
+  zoneId: "zone-3",
+};
+
+const coordApZ3: AuthenticatedUser = {
+  ...adminUser,
+  id: "u-coord-1",
+  username: "coordinator",
+  role: "COORDINATOR",
+  state: "Andhra Pradesh",
+  zone: "Zone 3",
+  stateId: "state-ap",
+  zoneId: "zone-3",
+  parentZonalLeaderId: "u-zl-3",
+};
+
+const sampleReport = {
+  leaderId: "u-coord-1",
+  leader: {
+    state: "Andhra Pradesh",
+    zone: "Zone 3",
+    stateId: "state-ap",
+    zoneId: "zone-3",
+    parentZonalLeaderId: "u-zl-3",
+  },
+  verificationSheet: {
+    state: "Andhra Pradesh",
+    zone: "Zone 3",
+  },
+};
+
+test("ADMIN can access any report", () => {
+  assert.equal(canUserAccessReport(adminUser, sampleReport), true);
+});
+
+test("COORDINATOR can access own report, blocked from another coordinator's report", () => {
+  assert.equal(canUserAccessReport(coordApZ3, sampleReport), true);
+  assert.equal(
+    canUserAccessReport({ ...coordApZ3, id: "u-coord-other" }, sampleReport),
+    false
+  );
+});
+
+test("STATE_LEADER can access same-state report, blocked from cross-state report", () => {
+  assert.equal(canUserAccessReport(apStateLeader, sampleReport), true);
+  assert.equal(
+    canUserAccessReport(
+      { ...apStateLeader, state: "Telangana", stateId: "state-ts" },
+      sampleReport
+    ),
+    false
+  );
+});
+
+test("ZONE_LEADER can access subordinate coordinator report, blocked from cross-zone report", () => {
+  assert.equal(canUserAccessReport(apZone3Leader, sampleReport), true);
+  assert.equal(
+    canUserAccessReport(
+      { ...apZone3Leader, id: "u-zl-other", zone: "Zone 1", zoneId: "zone-1" },
+      sampleReport
+    ),
+    false
+  );
+});
+
+// 3. Admin-Created Meeting-Driven Report Workflow contract checks
+function readRepoFile(relPath: string): string {
+  return fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+}
+
+test("Coordinator UI removes standalone New Report creation and shows No Assigned Meetings empty state", () => {
+  const dashboard = readRepoFile("src/app/coordinator/dashboard/page.tsx");
+  assert.equal(dashboard.includes("handleCreateReport"), false);
+  assert.equal(dashboard.includes("New Report"), false);
+
+  const verificationPage = readRepoFile("src/app/coordinator/verification/page.tsx");
+  assert.ok(verificationPage.includes("No Assigned Meetings."));
+  assert.ok(verificationPage.includes("meetingId: selectedMeetingId"));
+
+  const attendancePage = readRepoFile("src/app/coordinator/attendance/page.tsx");
+  assert.ok(attendancePage.includes("No Assigned Meetings."));
+  assert.ok(attendancePage.includes("Available after final Admin approval of the Verification Form."));
+
+  const afterMeetingPage = readRepoFile("src/app/coordinator/after-meeting/page.tsx");
+  assert.ok(afterMeetingPage.includes("No Assigned Meetings."));
+  assert.ok(afterMeetingPage.includes("Available after final Admin approval of the Verification Form."));
+
+  const reportWorkspace = readRepoFile("src/app/coordinator/report/[id]/page.tsx");
+  assert.ok(reportWorkspace.includes("Available after final Admin approval of the Verification Form."));
+});
+
+test("Backend APIs enforce Admin-created parent Meeting, disable self-handle, and lock dependent forms", () => {
+  const createRoute = readRepoFile("src/app/api/reports/create/route.ts");
+  assert.ok(createRoute.includes("meetingId") && createRoute.includes("parentMeetingId"));
+
+  const verificationRoute = readRepoFile("src/app/api/reports/verification/route.ts");
+  assert.ok(verificationRoute.includes("Standalone verification reports are not permitted"));
+  assert.ok(verificationRoute.includes("!meeting.meetingAssignment"));
+
+  const selfHandleRoute = readRepoFile("src/app/api/meetings/[id]/self-handle/route.ts");
+  assert.ok(selfHandleRoute.includes("SELF_HANDLE_DISABLED"));
+
+  const attendanceRoute = readRepoFile("src/app/api/reports/attendance/route.ts");
+  assert.ok(attendanceRoute.includes('status !== "COMPLETED"'));
+
+  const afterMeetingRoute = readRepoFile("src/app/api/reports/after-meeting/route.ts");
+  assert.ok(afterMeetingRoute.includes('status !== "COMPLETED"'));
+
+  const reviewRoute = readRepoFile("src/app/api/reports/[id]/review/route.ts");
+  assert.ok(reviewRoute.includes("FORWARDED_TO_ADMIN"));
+
+  const startWorkflowRoute = readRepoFile("src/app/api/meetings/[id]/start-workflow/route.ts");
+  assert.ok(startWorkflowRoute.includes("requireActiveSession"));
+  assert.ok(startWorkflowRoute.includes("formatDateIST"));
+});
+
+test("Calendar immediate reservation, hold logic, and dynamic leader discovery contracts hold", () => {
+  const meetingsRoute = readRepoFile("src/app/api/meetings/route.ts");
+  assert.ok(meetingsRoute.includes("WORK_IN_PROGRESS"));
+  assert.ok(meetingsRoute.includes("ON_HOLD"));
+  assert.ok(meetingsRoute.includes("holdIfOccupied"));
+
+  const bookingsRoute = readRepoFile("src/app/api/admin/bookings/route.ts");
+  assert.ok(bookingsRoute.includes("isSynthesizedMeeting"));
+
+  const eligibleLeaders = readRepoFile("src/app/api/meetings/eligible-leaders/route.ts");
+  assert.equal(eligibleLeaders.includes('"Zone 3"'), false);
+
+  const eligibleCoords = readRepoFile("src/app/api/meetings/[id]/eligible-coordinators/route.ts");
+  assert.equal(eligibleCoords.includes('"Zone 3"'), false);
+
+  const recordingProxy = readRepoFile("src/app/api/v1/recording/[id]/route.ts");
+  assert.ok(recordingProxy.includes('requireActiveSession(["ADMIN"])'));
+});
+
+console.log(`\n✅ All ${passed} regression tests passed.`);

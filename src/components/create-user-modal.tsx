@@ -248,8 +248,9 @@ export function CreateUserModal({ isOpen, onClose, onUserCreated }: CreateUserMo
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 text-left max-h-[92vh] overflow-y-auto animate-modal my-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-md p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-8 pb-[max(1.25rem,var(--sab))] sm:pb-8 border-t sm:border border-slate-200/80 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
+        <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3" />
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-6">
           <div className="flex items-center gap-3">

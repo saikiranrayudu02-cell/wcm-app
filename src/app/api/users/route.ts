@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 
@@ -20,28 +19,22 @@ const createUserSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
+    const sessionUser = authRes.user;
     const userRole = sessionUser.role;
-    if (userRole !== "ADMIN" && userRole !== "STATE_LEADER" && userRole !== "ZONE_LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search")?.trim() || "";
     const roleFilter = searchParams.get("role")?.trim() || "";
+    const includeInactive = searchParams.get("includeInactive") === "true" && userRole === "ADMIN";
 
     // Build base role-based access scope
-    let baseWhere: any = {};
+    let baseWhere: any = includeInactive ? {} : { isActive: true };
     if (userRole === "STATE_LEADER") {
       baseWhere = {
+        ...baseWhere,
         role: { in: ["ZONE_LEADER", "COORDINATOR"] },
         OR: [
           { state: { equals: sessionUser.state || "", mode: "insensitive" } },
@@ -50,6 +43,7 @@ export async function GET(request: Request) {
       };
     } else if (userRole === "ZONE_LEADER") {
       baseWhere = {
+        ...baseWhere,
         role: "COORDINATOR",
         parentZonalLeaderId: sessionUser.id,
       };
@@ -128,20 +122,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    console.log("POST /api/users - Session User:", session?.user);
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const userRole = (session.user as any).role;
-    if (userRole !== "ADMIN" && userRole !== "STATE_LEADER" && userRole !== "ZONE_LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = { user: authRes.user };
+    const userRole = authRes.user.role;
 
     const body = await request.json();
     const validatedData = createUserSchema.parse(body);

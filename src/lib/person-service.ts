@@ -59,9 +59,16 @@ export async function findOrCreateMeetingPerson({
         ],
       },
     });
-  }
-
-  if (!matchedPerson) {
+    // Only backfill an existing record with the same name if it had no phone number yet
+    if (!matchedPerson) {
+      matchedPerson = await db.meetingPerson.findFirst({
+        where: {
+          name: { equals: cleanName, mode: "insensitive" },
+          phoneNumber: null,
+        },
+      });
+    }
+  } else {
     matchedPerson = await db.meetingPerson.findFirst({
       where: {
         name: { equals: cleanName, mode: "insensitive" },

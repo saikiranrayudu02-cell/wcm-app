@@ -1,82 +1,104 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { useUIStore } from "@/store/ui-store";
 import { Eye, EyeOff, ArrowRight, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { setUser } = useUIStore();
+  const isSubmittingRef = useRef(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const showDemoAccounts =
+    process.env.NODE_ENV !== "production" ||
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === "true";
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("deactivated") === "1") {
+        setErrorMsg("Your account has been deactivated. Please contact an Administrator.");
+      }
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanIdentifier = username.trim();
-    const cleanPassword = password.trim();
+    if (loading || isSubmittingRef.current) return;
 
-    if (!cleanIdentifier || !cleanPassword) {
-      toast.error("Please fill in all fields.");
+    const cleanIdentifier = username.trim();
+    const rawPassword = password;
+
+    if (!cleanIdentifier || !rawPassword) {
+      setErrorMsg("Please enter both username and password.");
       return;
     }
 
+    isSubmittingRef.current = true;
+    setErrorMsg(null);
     setLoading(true);
     try {
       let res: any;
 
       if (cleanIdentifier.includes("@")) {
-        // Sign in using email
         res = await authClient.signIn.email({
           email: cleanIdentifier.toLowerCase(),
-          password: cleanPassword,
+          password: rawPassword,
         });
       } else {
-        // Sign in using username (normalized lowercase first)
         res = await authClient.signIn.username({
           username: cleanIdentifier.toLowerCase(),
-          password: cleanPassword,
+          password: rawPassword,
         });
 
-        // If lowercase failed and original was mixed-case, retry with exact input
         if (res.error && cleanIdentifier !== cleanIdentifier.toLowerCase()) {
           res = await authClient.signIn.username({
             username: cleanIdentifier,
-            password: cleanPassword,
+            password: rawPassword,
           });
         }
       }
 
       if (res.error) {
-        toast.error(res.error.message || "Invalid credentials. Please verify username and password.");
-      } else {
-        toast.success("Successfully logged in!");
-        
-        const { data: session } = await authClient.getSession();
-        if (session?.user) {
-          const role = session.user.role;
-          if (role === "ADMIN") {
-            router.push("/admin/dashboard");
-          } else if (role === "STATE_LEADER") {
-            router.push("/state-leader/dashboard");
-          } else if (role === "ZONE_LEADER") {
-            router.push("/zone-leader/dashboard");
-          } else if (role === "COORDINATOR" || role === "LEADER") {
-            router.push("/coordinator/dashboard");
-          } else {
-            router.push("/coordinator/dashboard");
-          }
-        } else {
-          router.push("/coordinator/dashboard");
-        }
+        setErrorMsg(
+          res.error.message ||
+            "Invalid credentials or deactivated account. Please verify and try again."
+        );
+        setLoading(false);
+        isSubmittingRef.current = false;
+        return;
       }
+
+      let userObj = res.data?.user;
+      if (!userObj) {
+        const { data: session } = await authClient.getSession();
+        userObj = session?.user;
+      }
+
+      if (userObj) {
+        setUser(userObj);
+      }
+
+      const role = userObj?.role;
+      let target = "/coordinator/dashboard";
+      if (role === "ADMIN") target = "/admin/dashboard";
+      else if (role === "STATE_LEADER") target = "/state-leader/dashboard";
+      else if (role === "ZONE_LEADER") target = "/zone-leader/dashboard";
+
+      router.replace(target);
+      router.refresh();
     } catch (err: any) {
       console.error("Login error:", err);
-      toast.error("An unexpected error occurred. Please try again.");
-    } finally {
+      setErrorMsg("An unexpected error occurred. Please try again.");
       setLoading(false);
+      isSubmittingRef.current = false;
     }
   };
 
@@ -102,29 +124,30 @@ export default function LoginPage() {
               className="w-full h-auto object-contain rounded-xl" 
             />
           </div>
-          <h2 className="mt-4 text-xl sm:text-2xl font-black tracking-tight text-foreground uppercase">
-            WCM Ministry
+          <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">
+            WCM Outreach
           </h2>
-          <p className="mt-1 text-xs font-medium text-muted-foreground uppercase tracking-widest">
-            Reporting & Outreach Platform
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Ministry Operations & Reporting
           </p>
         </div>
 
         {/* Credentials Form Card */}
-        <div className="rounded-2xl p-6 sm:p-7 border border-border bg-card shadow-xl">
+        <div className="rounded-2xl p-5 sm:p-6 border border-border bg-card shadow-sm">
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div className="space-y-3.5">
               <div>
                 <label 
                   htmlFor="username" 
-                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5"
+                  className="block text-xs font-medium text-foreground mb-1.5"
                 >
-                  Username or Email
+                  Username or email
                 </label>
                 <input
                   id="username"
                   name="username"
                   type="text"
+                  autoComplete="username"
                   required
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -139,7 +162,7 @@ export default function LoginPage() {
               <div>
                 <label 
                   htmlFor="password" 
-                  className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5"
+                  className="block text-xs font-medium text-foreground mb-1.5"
                 >
                   Password
                 </label>
@@ -148,6 +171,7 @@ export default function LoginPage() {
                     id="password"
                     name="password"
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -166,17 +190,26 @@ export default function LoginPage() {
               </div>
             </div>
 
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-400"
+              >
+                {errorMsg}
+              </div>
+            )}
+
             <div className="pt-2">
               <button
                 type="submit"
                 disabled={loading}
-                className="flex min-h-11 items-center w-full justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover text-white px-4 py-2.5 text-xs font-semibold uppercase tracking-wider shadow-sm transition-all duration-150 disabled:opacity-50 cursor-pointer active:scale-[0.98]"
+                className="flex min-h-11 items-center w-full justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover text-white px-4 py-2.5 text-sm font-semibold shadow-xs transition-all duration-150 disabled:opacity-50 cursor-pointer active:scale-[0.98]"
               >
                 {loading ? (
                   <div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    Sign In
+                    Sign in
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -185,7 +218,8 @@ export default function LoginPage() {
           </form>
         </div>
 
-        {/* Quick Demo Accounts */}
+        {/* Quick Demo Accounts (disabled in production unless explicitly enabled) */}
+        {showDemoAccounts && (
         <div className="rounded-2xl p-4 sm:p-5 border border-border bg-card/60 shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-primary" />
@@ -212,6 +246,7 @@ export default function LoginPage() {
             ))}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

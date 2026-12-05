@@ -6,6 +6,7 @@ import { CalendarCheck, Plus, X, Send, ClipboardCheck } from "lucide-react";
 import { useUIStore } from "@/store/ui-store";
 import { translate } from "@/lib/translations";
 import { toast } from "sonner";
+import { AppPageHeader } from "@/components/ui/app-primitives";
 
 export default function CoordinatorConfirmationsPage() {
   const { language } = useUIStore();
@@ -86,27 +87,23 @@ export default function CoordinatorConfirmationsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 text-left animate-fadeIn">
+      <div className="space-y-4 text-left animate-fadeIn">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 text-left">
-          <div>
-            <h2 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2 uppercase tracking-wider">
-              <CalendarCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              {translate("Meeting Confirmations", language)}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mt-1">
-              Submit upcoming meeting details to administration for review and track confirmation outcomes.
-            </p>
-          </div>
-
-          <button
-            onClick={() => setShowModal(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-md active:scale-[0.98] transition-all duration-150 cursor-pointer self-start sm:self-auto w-fit"
-          >
-            <Plus className="h-4 w-4" />
-            Request Confirmation
-          </button>
-        </div>
+        <AppPageHeader
+          title={translate("Meeting Confirmations", language)}
+          subtitle="Submit meeting proposals and track confirmation outcomes"
+          icon={<CalendarCheck className="h-4.5 w-4.5" />}
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-3.5 h-9 text-xs font-semibold text-primary-foreground shadow-xs active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Request</span>
+            </button>
+          }
+        />
 
         {/* Requests List */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm overflow-hidden text-left">
@@ -248,8 +245,9 @@ export default function CoordinatorConfirmationsPage() {
 
       {/* Modal: New Request Form */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 dark:border-slate-800 text-left max-h-[90vh] overflow-y-auto animate-modal my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
+            <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2 uppercase tracking-wider">
                 <CalendarCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" />

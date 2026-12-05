@@ -1,28 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { getZoneForState, isValidState, isValidDistrict } from "@/lib/geographic";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role } = session.user as any;
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Forbidden: Leader discovery requires Admin privileges" },
-        { status: 403 }
-      );
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
     const { searchParams } = new URL(request.url);
     const state = searchParams.get("state")?.trim();
@@ -35,60 +21,70 @@ export async function GET(request: Request) {
       );
     }
 
-    // Validate state and district
-    if (!isValidState(state)) {
+    const dbState = await prisma.state.findFirst({
+      where: { name: { equals: state, mode: "insensitive" } },
+    });
+    const dbDistrict = await prisma.district.findFirst({
+      where: {
+        name: { equals: district, mode: "insensitive" },
+        ...(dbState ? { zone: { stateId: dbState.id } } : {}),
+      },
+      include: { zone: true },
+    });
+
+    // Validate state and district against either DB hierarchy or static India catalog
+    if (!dbState && !isValidState(state)) {
       return NextResponse.json(
         { error: `Invalid state: "${state}"` },
         { status: 400 }
       );
     }
 
-    if (!isValidDistrict(state, district)) {
+    if (!dbDistrict && !isValidDistrict(state, district)) {
       return NextResponse.json(
         { error: `Invalid district "${district}" for state "${state}"` },
         { status: 400 }
       );
     }
 
-    const canonicalZone = getZoneForState(state);
-    const stateVariations = [
-      state,
-      state.toLowerCase() === "andhra pradesh" ? "AP" : "Andhra Pradesh",
-    ];
+    const canonicalZone = dbDistrict?.zone?.name || getZoneForState(state);
+    const stateVariations =
+      state.toLowerCase() === "andhra pradesh" ? [state, "AP"] : [state];
 
-    // Fetch users whose geographic assignment matches:
-    // 1. State Leaders matching state
-    // 2. Zonal Leaders matching state OR matching zone
-    // 3. Coordinators matching state and (district OR part)
     const candidates = await prisma.user.findMany({
       where: {
+        isActive: true,
         OR: [
           // State Leader for this state
           {
             role: "STATE_LEADER",
             OR: [
+              ...(dbState ? [{ stateId: dbState.id }] : []),
               { state: { in: stateVariations, mode: "insensitive" } },
               { state: "National Headquarters" },
-              { state: null },
             ],
           },
-          // Zonal Leader for this state or zone
+          // Zonal Leader for this state / zone
           {
             role: "ZONE_LEADER",
             OR: [
+              ...(dbDistrict?.zoneId ? [{ zoneId: dbDistrict.zoneId }] : []),
+              ...(dbState ? [{ stateId: dbState.id }] : []),
               { state: { in: stateVariations, mode: "insensitive" } },
-              { zone: { equals: canonicalZone, mode: "insensitive" } },
-              { zone: { equals: "Zone 3", mode: "insensitive" } },
-              { part: { equals: district, mode: "insensitive" } },
+              ...(dbDistrict?.zone?.name
+                ? [{ zone: { equals: dbDistrict.zone.name, mode: "insensitive" as const } }]
+                : []),
             ],
           },
-          // Coordinator for this state and district/part
+          // Coordinator for this state / zone / district
           {
             role: "COORDINATOR",
             OR: [
+              ...(dbDistrict ? [{ districtId: dbDistrict.id }] : []),
+              ...(dbDistrict?.zoneId ? [{ zoneId: dbDistrict.zoneId }] : []),
+              ...(dbState ? [{ stateId: dbState.id }] : []),
               { state: { in: stateVariations, mode: "insensitive" } },
-              { zone: { equals: "Zone 3", mode: "insensitive" } },
-              { part: { equals: district, mode: "insensitive" } },
+              { district: { equals: district, mode: "insensitive" } },
               { part: { contains: district, mode: "insensitive" } },
             ],
           },
@@ -102,7 +98,10 @@ export async function GET(request: Request) {
         state: true,
         part: true,
         zone: true,
+        district: true,
+        phoneNumber: true,
         email: true,
+        image: true,
       },
     });
 
@@ -151,12 +150,12 @@ export async function GET(request: Request) {
         username: c.username,
         role: c.role,
         state: c.state || state,
-        district: c.part || district,
+        district: c.district || c.part || district,
         zone: c.zone || canonicalZone,
         part: c.part,
-        phoneNumber: null,
+        phoneNumber: c.phoneNumber || null,
         email: c.email,
-        image: null,
+        image: c.image || null,
         activeMeetingsCount: activeCount,
         availabilityStatus:
           activeCount === 0

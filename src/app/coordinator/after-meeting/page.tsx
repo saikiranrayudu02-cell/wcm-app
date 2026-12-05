@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { MediaUploader } from "@/components/media-uploader";
 import { MediaItemInput } from "@/lib/media-sync";
 import { FormStatusBadge } from "@/components/form-status-badge";
+import { AppPageHeader } from "@/components/ui/app-primitives";
 
 interface AfterMeetingFormInput {
   overallMeetingOutcome: string;
@@ -278,27 +279,23 @@ function AfterMeetingFormContent() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 max-w-3xl mx-auto pb-12 text-left animate-fadeIn">
+      <div className="space-y-4 max-w-3xl mx-auto pb-12 text-left animate-fadeIn">
         {/* Header section */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <AppPageHeader
+          title="After-Meeting Evaluation"
+          subtitle="Record ministry outcomes for an approved meeting"
+          icon={<ClipboardList className="h-4.5 w-4.5" />}
+          actions={
             <button
+              type="button"
               onClick={() => router.push("/coordinator/dashboard")}
-              className="rounded-xl p-2 text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
+              aria-label="Back to dashboard"
+              className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" />
             </button>
-            <div>
-              <h2 className="text-lg sm:text-xl font-black text-foreground uppercase tracking-wider flex items-center gap-2">
-                <ClipboardList className="h-5 w-5 text-primary" />
-                After-Meeting Evaluation Form
-              </h2>
-              <p className="text-xs text-muted-foreground font-medium">
-                Record ministry outcomes linked to an approved meeting.
-              </p>
-            </div>
-          </div>
-        </div>
+          }
+        />
 
         {/* Meeting Selector Card */}
         <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
@@ -306,14 +303,11 @@ function AfterMeetingFormContent() {
             Select Linked Meeting ID *
           </label>
           {meetings.length === 0 ? (
-            <div className="p-4 rounded-xl bg-accent/40 border border-border text-center space-y-2">
-              <p className="text-xs text-muted-foreground">No meetings found. Create a meeting and complete verification first.</p>
-              <button
-                onClick={() => router.push("/coordinator/verification")}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
-              >
-                <PlusCircle className="h-4 w-4" /> Go to Verification Form
-              </button>
+            <div className="p-6 rounded-xl bg-accent/40 border border-border text-center space-y-2">
+              <p className="text-sm font-bold text-foreground">No Assigned Meetings.</p>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Official meetings must be created by Admin and assigned through the hierarchy before After Meeting Evaluation can be recorded.
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -348,7 +342,7 @@ function AfterMeetingFormContent() {
             <div>
               <h4 className="text-base font-bold text-foreground uppercase tracking-wider">Evaluation Form Locked</h4>
               <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                Meeting <span className="font-mono text-amber-600 dark:text-amber-400 font-bold">{selectedMeeting.reportId}</span> Verification Form must complete the approval sequence (Coordinator → Zonal Leader → State Leader → Admin) and receive final Admin approval before Evaluation can be submitted.
+                Available after final Admin approval of the Verification Form. (Meeting <span className="font-mono text-amber-600 dark:text-amber-400 font-bold">{selectedMeeting.reportId}</span>: Coordinator → Zonal Leader → State Leader → Admin)
               </p>
             </div>
             <div className="inline-flex items-center gap-2 pt-2">
@@ -512,7 +506,7 @@ function AfterMeetingFormContent() {
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-4 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="sticky-action-bar flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => router.push(`/coordinator/report/${selectedMeeting.id}`)}

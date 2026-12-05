@@ -11,14 +11,14 @@ const defaultBaseURL =
 
 const isProd = process.env.NODE_ENV === "production";
 const isBuildPhase = process.env.NEXT_PHASE === "phase-production-build";
-const authSecret = process.env.BETTER_AUTH_SECRET;
+const authSecret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
 if (isProd && !authSecret && !isBuildPhase) {
   throw new Error("FATAL: BETTER_AUTH_SECRET environment variable must be set in production.");
 }
 
 export const auth = betterAuth({
   baseURL: defaultBaseURL,
-  secret: authSecret || "vmlrs_super_secure_session_secret_2026_key_abc123",
+  secret: authSecret || (isProd ? undefined : "dev_local_only_secret_change_in_prod"),
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
@@ -83,7 +83,26 @@ export const auth = betterAuth({
       zone: {
         type: "string",
       },
+      isActive: {
+        type: "boolean",
+      },
     }
-  }
+  },
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => {
+          const dbUser = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { isActive: true },
+          });
+          if (!dbUser || !dbUser.isActive) {
+            return false;
+          }
+          return { data: session };
+        },
+      },
+    },
+  },
 });
 export type Auth = typeof auth;

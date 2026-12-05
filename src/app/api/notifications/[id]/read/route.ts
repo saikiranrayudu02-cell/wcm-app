@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -10,13 +9,9 @@ export async function POST(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+    const currentUser = authRes.user;
 
     const { id } = await props.params;
 
@@ -24,7 +19,7 @@ export async function POST(
       // Mark all notifications for this user as read
       await prisma.notification.updateMany({
         where: {
-          recipientId: session.user.id,
+          recipientId: currentUser.id,
           read: false,
         },
         data: {
@@ -45,7 +40,7 @@ export async function POST(
     }
 
     // Verify recipient
-    if (notification.recipientId !== session.user.id) {
+    if (notification.recipientId !== currentUser.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

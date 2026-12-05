@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -16,18 +15,9 @@ export async function POST(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    if (sessionUser.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const { id: targetUserId } = await props.params;
 
@@ -53,6 +43,12 @@ export async function POST(
         where: { id: targetUserId },
         data: { isActive: validated.isActive },
       });
+
+      if (!validated.isActive) {
+        await tx.session.deleteMany({
+          where: { userId: targetUserId },
+        });
+      }
 
       await tx.organizationAuditLog.create({
         data: {

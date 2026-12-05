@@ -446,7 +446,7 @@ export default function MeetingReportWizardPage() {
                 <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 font-mono text-xs font-black tracking-wider border border-indigo-500/30">
                   {reportNumber}
                 </span>
-                <h2 className="text-base sm:text-lg font-black text-foreground uppercase tracking-wider">
+                <h2 className="text-base sm:text-lg font-semibold text-foreground tracking-tight">
                   {reportTitle}
                 </h2>
               </div>
@@ -1005,7 +1005,7 @@ export default function MeetingReportWizardPage() {
                 <div>
                   <h4 className="text-base font-bold text-white uppercase tracking-wider">Attendance Form Locked</h4>
                   <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                    This form is locked until the Verification Form completes the approval sequence (Coordinator → Zonal Leader → State Leader → Admin) and receives final Admin approval.
+                    Available after final Admin approval of the Verification Form. (Coordinator → Zonal Leader → State Leader → Admin)
                   </p>
                 </div>
                 <div className="inline-flex items-center gap-2 pt-2">
@@ -1215,7 +1215,7 @@ export default function MeetingReportWizardPage() {
                 <div>
                   <h4 className="text-base font-bold text-white uppercase tracking-wider">Evaluation Form Locked</h4>
                   <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                    This form is locked until the Verification Form completes the approval sequence (Coordinator → Zonal Leader → State Leader → Admin) and receives final Admin approval.
+                    Available after final Admin approval of the Verification Form. (Coordinator → Zonal Leader → State Leader → Admin)
                   </p>
                 </div>
                 <div className="inline-flex items-center gap-2 pt-2">

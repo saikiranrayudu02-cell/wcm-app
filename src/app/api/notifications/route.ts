@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -15,20 +14,16 @@ const createNotificationSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+    const currentUser = authRes.user;
 
     // All users see notifications sent TO them OR sent BY them
     const notifications = await prisma.notification.findMany({
       where: {
         OR: [
-          { recipientId: session.user.id },
-          { senderId: session.user.id },
+          { recipientId: currentUser.id },
+          { senderId: currentUser.id },
         ],
       },
       take: 40,
@@ -60,18 +55,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionRole = (session.user as any).role;
-    if (sessionRole !== "ADMIN" && sessionRole !== "STATE_LEADER" && sessionRole !== "ZONE_LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
+    const currentUser = authRes.user;
+    const sessionRole = currentUser.role;
 
     const body = await request.json();
     const validatedData = createNotificationSchema.parse(body);
@@ -85,15 +72,19 @@ export async function POST(request: Request) {
     let recipientIdsToNotify: string[] = [];
 
     if (targetGroup === "BOTH") {
-      // Find State Leaders (in sender's state if present) and Admins
-      const stateLeaders = await prisma.user.findMany({
-        where: session.user.state
-          ? { role: "STATE_LEADER", state: session.user.state }
-          : { role: "STATE_LEADER" },
-        select: { id: true },
-      });
+      const stateLeaders =
+        sessionRole === "ADMIN" || currentUser.state
+          ? await prisma.user.findMany({
+              where: {
+                role: "STATE_LEADER",
+                isActive: true,
+                ...(currentUser.state && sessionRole !== "ADMIN" ? { state: currentUser.state } : {}),
+              },
+              select: { id: true },
+            })
+          : [];
       const admins = await prisma.user.findMany({
-        where: { role: "ADMIN" },
+        where: { role: "ADMIN", isActive: true },
         select: { id: true },
       });
       recipientIdsToNotify = [
@@ -101,32 +92,74 @@ export async function POST(request: Request) {
         ...admins.map((u) => u.id),
       ];
     } else if (targetGroup === "STATE_LEADER") {
-      const stateLeaders = await prisma.user.findMany({
-        where: session.user.state
-          ? { role: "STATE_LEADER", state: session.user.state }
-          : { role: "STATE_LEADER" },
-        select: { id: true },
-      });
+      const stateLeaders =
+        sessionRole === "ADMIN" || currentUser.state
+          ? await prisma.user.findMany({
+              where: {
+                role: "STATE_LEADER",
+                isActive: true,
+                ...(currentUser.state && sessionRole !== "ADMIN" ? { state: currentUser.state } : {}),
+              },
+              select: { id: true },
+            })
+          : [];
       recipientIdsToNotify = stateLeaders.map((u) => u.id);
     } else if (targetGroup === "ADMIN") {
       const admins = await prisma.user.findMany({
-        where: { role: "ADMIN" },
+        where: { role: "ADMIN", isActive: true },
         select: { id: true },
       });
       recipientIdsToNotify = admins.map((u) => u.id);
+    } else if (targetGroup === "COORDINATOR") {
+      const coordWhere: any = { role: "COORDINATOR", isActive: true };
+      if (sessionRole === "STATE_LEADER") {
+        if (!currentUser.state) {
+          return NextResponse.json({ error: "State Leader account lacks assigned state" }, { status: 403 });
+        }
+        coordWhere.state = currentUser.state;
+      } else if (sessionRole === "ZONE_LEADER") {
+        coordWhere.OR = [
+          { parentZonalLeaderId: currentUser.id },
+          ...(currentUser.zone ? [{ zone: currentUser.zone }] : []),
+        ];
+      }
+      const coordinators = await prisma.user.findMany({
+        where: coordWhere,
+        select: { id: true },
+      });
+      recipientIdsToNotify = coordinators.map((u) => u.id);
     } else if (recipientId) {
       const recipient = await prisma.user.findUnique({
         where: { id: recipientId },
+        select: { id: true, isActive: true, state: true, zone: true, stateId: true, zoneId: true, parentZonalLeaderId: true },
       });
-      if (!recipient) {
-        return NextResponse.json({ error: "Recipient not found" }, { status: 404 });
+      if (!recipient || !recipient.isActive) {
+        return NextResponse.json({ error: "Recipient not found or inactive" }, { status: 404 });
+      }
+      if (sessionRole === "STATE_LEADER") {
+        const sameState = Boolean(
+          (currentUser.stateId && recipient.stateId === currentUser.stateId) ||
+          (currentUser.state && recipient.state === currentUser.state)
+        );
+        if (!sameState) {
+          return NextResponse.json({ error: "Forbidden: Recipient is outside your assigned state" }, { status: 403 });
+        }
+      } else if (sessionRole === "ZONE_LEADER") {
+        const sameZone = Boolean(
+          recipient.parentZonalLeaderId === currentUser.id ||
+          (currentUser.zoneId && recipient.zoneId === currentUser.zoneId) ||
+          (currentUser.zone && recipient.zone === currentUser.zone)
+        );
+        if (!sameZone) {
+          return NextResponse.json({ error: "Forbidden: Recipient is outside your assigned zone" }, { status: 403 });
+        }
       }
       recipientIdsToNotify = [recipientId];
     }
 
     // Deduplicate recipient IDs and remove sender if present
     recipientIdsToNotify = Array.from(new Set(recipientIdsToNotify)).filter(
-      (id) => id !== session.user.id
+      (id) => id !== currentUser.id
     );
 
     if (recipientIdsToNotify.length === 0) {
@@ -138,7 +171,7 @@ export async function POST(request: Request) {
         prisma.notification.create({
           data: {
             recipientId: recId,
-            senderId: session.user.id,
+            senderId: currentUser.id,
             title,
             message,
           },

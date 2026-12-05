@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { 
   Users, FileSpreadsheet, Eye, UserPlus, Pencil, Trash2, 
   X, Save, FileText, ClipboardList, RefreshCw,
@@ -16,6 +17,8 @@ import { MonthlySummary } from "@/components/monthly-summary";
 import { FormStatusBadge } from "@/components/form-status-badge";
 import { FormTrackingTable } from "@/components/form-tracking-table";
 import { MeetingReviewModal } from "@/components/meeting-review-modal";
+import { AppPageHeader, AppSegmentedTabs } from "@/components/ui/app-primitives";
+import { PeopleDirectory } from "@/components/people-directory";
 
 export default function ZoneLeaderDashboardPage() {
   const { user, language } = useUIStore();
@@ -525,244 +528,75 @@ export default function ZoneLeaderDashboardPage() {
 
   return (
     <DashboardLayout>
+      <PullToRefresh onRefresh={async () => { await Promise.all([fetchUsers(), fetchReports(), fetchNotifications(), fetchConfirmations()]); }}>
       <div className="space-y-6 animate-fadeIn text-left">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <div>
-            <h2 className="text-base font-black text-slate-800 dark:text-white uppercase tracking-wider">
-              Zonal Leader Dashboard ({user?.zone})
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mt-1">
-              Manage zone coordinators, view submitted reports, and monitor activity.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="/zone-leader/assigned-meetings"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-all shadow-sm cursor-pointer active:scale-[0.96]"
-            >
-              <CalendarCheck className="h-4 w-4" />
-              Assigned Meetings
-            </a>
-
-            <a
-              href="/find-people"
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card hover:bg-accent text-foreground px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all shadow-xs cursor-pointer active:scale-[0.98]"
-            >
-              <Users className="h-4 w-4" />
-              Find People
-            </a>
-
-            <button
-              onClick={() => {
-                fetchUsers();
-                fetchReports();
-                fetchNotifications();
-                fetchConfirmations();
-                toast.success("Dashboard data refreshed");
-              }}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 hover:bg-slate-50 transition-all cursor-pointer active:scale-[0.96]"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Refresh
-            </button>
-            
-            {activeTab === "users" && (
+        <AppPageHeader
+          title={user?.zone ? `${user.zone}` : "Zonal Leader"}
+          subtitle={`${usersList.length} members • ${reportsList.length} reports`}
+          actions={
+            <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => {
-                  resetForm();
-                  setShowCreateModal(true);
+                  fetchUsers();
+                  fetchReports();
+                  fetchNotifications();
+                  fetchConfirmations();
+                  toast.success("Dashboard data refreshed");
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white hover:bg-blue-700 transition-all shadow-sm cursor-pointer active:scale-[0.96]"
+                aria-label="Refresh"
+                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer active:scale-95"
               >
-                <UserPlus className="h-4 w-4" />
-                Create User
+                <RefreshCw className="h-4 w-4" />
               </button>
-            )}
-          </div>
-        </div>
+              <a
+                href="/zone-leader/assigned-meetings"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-accent text-foreground px-3 h-9 text-xs font-semibold transition-all cursor-pointer active:scale-95"
+              >
+                <CalendarCheck className="h-3.5 w-3.5 text-primary" />
+                <span className="hidden sm:inline">Meetings</span>
+              </a>
+              {activeTab === "users" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setShowCreateModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-3.5 h-9 text-xs font-semibold text-primary-foreground transition-all shadow-xs cursor-pointer active:scale-95"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Add User</span>
+                </button>
+              )}
+            </div>
+          }
+        />
 
-        {/* App-Style Segmented Navigation Switcher */}
-        <div className="overflow-x-auto pb-1 max-w-full no-scrollbar">
-          <div className="flex border border-border bg-card p-1 rounded-2xl gap-1 w-max sm:w-fit shadow-xs">
-            <button
-              onClick={() => setActiveTab("users")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "users"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span>Users</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("reports")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "reports"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Reports</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("messages")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "messages"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Mail className="h-3.5 w-3.5" />
-              <span>Messages</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("confirmations")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "confirmations"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <CalendarCheck className="h-3.5 w-3.5" />
-              <span>Confirmations</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("analytics")}
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shrink-0 whitespace-nowrap active:scale-95 ${
-                activeTab === "analytics"
-                  ? "bg-primary text-white shadow-xs font-black"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5" />
-              <span>Monthly Summary</span>
-            </button>
-          </div>
-        </div>
+        {/* Segmented Tabs */}
+        <AppSegmentedTabs
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as typeof activeTab)}
+          tabs={[
+            { id: "users", label: "People", count: usersList.length, icon: <Users className="h-3.5 w-3.5" /> },
+            { id: "reports", label: "Reports", count: reportsList.length, icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
+            { id: "messages", label: "Messages", count: notificationsList.length, icon: <Mail className="h-3.5 w-3.5" /> },
+            { id: "confirmations", label: "Confirmations", icon: <CalendarCheck className="h-3.5 w-3.5" /> },
+            { id: "analytics", label: "Summary", icon: <BarChart3 className="h-3.5 w-3.5" /> },
+          ]}
+        />
 
         {/* Tab Contents: Users */}
         {activeTab === "users" && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm overflow-hidden animate-fadeIn">
-            {usersLoading ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
-                <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent"></div>
-                <span className="text-xs font-bold uppercase tracking-wider">Loading users...</span>
-              </div>
-            ) : usersList.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider italic">No Users Found</div>
-            ) : (
-              <>
-              {/* Mobile Cards (Phone View: < md) */}
-              <div className="md:hidden space-y-3 p-3">
-                {usersList.map((u) => (
-                  <div
-                    key={u.id}
-                    className="p-4 rounded-2xl bg-slate-50/60 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 space-y-3 shadow-xs"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-sm font-black text-slate-800 dark:text-white">
-                          {u.name || u.username}
-                        </h4>
-                        <span className="text-[11px] text-slate-400 font-semibold block">
-                          @{u.username}
-                        </span>
-                      </div>
-                      <RoleBadge role={u.role} size="xs" />
-                    </div>
-
-                    <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300 border-y border-slate-200/60 dark:border-slate-800/60 py-2">
-                      {u.phoneNumber && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-400 font-semibold">Phone:</span>
-                          <a href={`tel:${u.phoneNumber}`} className="text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            {u.phoneNumber}
-                          </a>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400 font-semibold">Hierarchy:</span>
-                        <span className="font-semibold text-slate-600 dark:text-slate-300">
-                          State: {u.state || "All"} | Zone: {u.zone || "All"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
-                        onClick={() => handleEditUserClick(u)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors border border-slate-200 dark:border-slate-700 cursor-pointer min-h-10 active:scale-[0.96]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteUser(u.id)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-red-50 dark:bg-red-950/30 px-3.5 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-100 transition-colors border border-red-500/10 cursor-pointer min-h-10 active:scale-[0.96]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop / Tablet Table View (>= md) */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="bg-slate-50/50 dark:bg-slate-800/10 border-b border-slate-200 dark:border-slate-800 text-slate-400 font-bold uppercase tracking-widest text-[10px]">
-                      <th className="px-6 py-4">Username</th>
-                      <th className="px-6 py-4">Role</th>
-                      <th className="px-6 py-4">Hierarchy Assignment</th>
-                      <th className="px-6 py-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                    {usersList.map((u) => (
-                      <tr key={u.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-800/5 transition-colors">
-                        <td className="px-6 py-4 font-bold text-slate-800 dark:text-white">{u.username}</td>
-                        <td className="px-6 py-4">
-                          <RoleBadge role={u.role} size="sm" />
-                        </td>
-                        <td className="px-6 py-4 text-xs font-semibold text-slate-500">
-                          {u.role === "ADMIN" ? (
-                            <span className="text-slate-400 italic">Full System Access</span>
-                          ) : (
-                            <span>
-                              State: {u.state || "All"} | Part: {u.part || "All"} | Zone: {u.zone || "All"}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-right flex justify-end gap-1">
-                          <button
-                            onClick={() => handleEditUserClick(u)}
-                            className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 hover:text-slate-700 cursor-pointer transition-colors active:scale-[0.95]"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteUser(u.id)}
-                            className="rounded-xl p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 cursor-pointer transition-colors active:scale-[0.95]"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+          <PeopleDirectory
+            users={usersList}
+            loading={usersLoading}
+            emptyMessage="No zone coordinators found."
+            onEditUser={handleEditUserClick}
+            onDeleteUser={handleDeleteUser}
+          />
+        )}
 
       {/* Tab Contents: Reports & Unified Form Tracking */}
       {activeTab === "reports" && (
@@ -1016,8 +850,9 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Modal: Create User */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 dark:border-slate-800 text-left max-h-[90vh] overflow-y-auto animate-modal my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
+            <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">
                 Create Coordinator User
@@ -1121,8 +956,9 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Modal: Edit User */}
       {showEditModal && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 dark:border-slate-800 text-left max-h-[90vh] overflow-y-auto animate-modal my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
+            <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider">
                 Edit User Settings: {selectedUser.username}
@@ -1214,8 +1050,9 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Modal: Review Confirmation Request */}
       {showConfirmModal && selectedConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto animate-fadeIn">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-4 sm:p-6 border border-slate-200 dark:border-slate-800 text-left max-h-[90vh] overflow-y-auto animate-modal my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
+            <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
                 <CalendarCheck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
@@ -1310,8 +1147,9 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Send Report Modal for Action Column */}
       {sendModalReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto animate-fadeIn">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-lg w-full p-4 sm:p-6 space-y-6 text-left relative max-h-[90vh] overflow-y-auto my-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto animate-fadeIn">
+          <div className="bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-lg w-full p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 space-y-6 text-left relative max-h-[92dvh] overflow-y-auto scroll-touch sm:my-auto animate-sheetSlideUp sm:animate-modal">
+            <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-1" />
             
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -1468,6 +1306,7 @@ export default function ZoneLeaderDashboardPage() {
           </div>
         </div>
       )}
+      </PullToRefresh>
     </DashboardLayout>
   );
 }

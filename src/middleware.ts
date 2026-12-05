@@ -28,6 +28,10 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
 
+    if (session.user.isActive === false) {
+      return NextResponse.redirect(new URL("/login?deactivated=1", request.url));
+    }
+
     const role = session.user.role;
 
     const getDashboardUrl = (r: string) => {
@@ -62,7 +66,11 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL(getDashboardUrl(role), request.url));
     }
 
-    return NextResponse.next();
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    response.headers.set("Pragma", "no-cache");
+    response.headers.set("Expires", "0");
+    return response;
   } catch (err) {
     return NextResponse.redirect(new URL("/login", request.url));
   }

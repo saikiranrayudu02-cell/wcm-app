@@ -46,53 +46,45 @@ export default function AdminCalendarPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/40 pb-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border border-indigo-500/20 shadow-xs">
-                <CalendarIcon className="h-6 w-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                    Meeting & Booking Calendar
-                  </h1>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30">
-                    Live Bookings
-                  </span>
-                </div>
-                <p className="text-xs text-foreground/50 font-medium">
-                  Interactive schedule for confirmed and on-hold outreach meeting bookings, travel modes, sessions, and stay locations.
-                </p>
-              </div>
+      <div className="space-y-2.5">
+        {/* Compact Operational Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-1.5 rounded-xl bg-primary/10 text-primary border border-primary/20 shrink-0">
+              <CalendarIcon className="h-4 w-4" />
             </div>
+            <h1 className="text-sm sm:text-base font-black text-foreground tracking-tight truncate">
+              Outreach Calendar
+            </h1>
+            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+              Live Schedule
+            </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => fetchVerifications()}
               disabled={loading}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/70 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              title="Refresh"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/80 text-xs font-bold transition-all cursor-pointer min-h-8"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-primary" : ""}`} />
-              Refresh
+              <span className="hidden md:inline">Refresh</span>
             </button>
             <button
               onClick={() => router.push("/admin/completed-verifications")}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/70 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border/60 bg-card hover:bg-accent/80 text-foreground/80 text-xs font-bold transition-all cursor-pointer min-h-8"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-              Verifications List
+              <span className="hidden sm:inline">Verifications</span>
             </button>
             <button
               onClick={() => router.push("/admin/calling-center")}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold tracking-wide transition-all cursor-pointer shadow-md hover:opacity-95"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-white text-xs font-bold transition-all cursor-pointer shadow-xs hover:opacity-95 min-h-8"
               style={{ background: "var(--gradient-accent)" }}
             >
-              <PhoneCall className="h-4 w-4" />
-              AI Calling Center
+              <PhoneCall className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Calling Center</span>
             </button>
           </div>
         </div>
@@ -101,6 +93,7 @@ export default function AdminCalendarPage() {
         <CompletedVerificationsCalendar
           verifications={verifications}
           loading={loading}
+          onRefreshVerifications={fetchVerifications}
           canEdit={true}
         />
       </div>

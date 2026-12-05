@@ -159,6 +159,7 @@ export async function PUT(
       where: { id: reportId },
       include: {
         leader: true,
+        meetingAssignment: true,
         verificationSheet: {
           include: {
             media: true,
@@ -185,6 +186,13 @@ export async function PUT(
 
     if (!isOwner && !isZoneLeader && !isAdmin) {
       return NextResponse.json({ error: "Forbidden: You do not have permission to edit this report" }, { status: 403 });
+    }
+
+    if (user.role === "COORDINATOR" && !report.meetingAssignment) {
+      return NextResponse.json(
+        { error: "Forbidden: Reports must be linked to an Admin-created Meeting assignment." },
+        { status: 403 }
+      );
     }
 
     const body = await request.json();

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -23,18 +22,9 @@ function getMeetingDate(r: any): Date {
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, state: userState, zone: userZone, id: userId } = session.user;
-    if (role !== "STATE_LEADER" && role !== "ZONE_LEADER" && role !== "ADMIN" && role !== "COORDINATOR") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const authRes = await requireActiveSession(["STATE_LEADER", "ZONE_LEADER", "ADMIN", "COORDINATOR"]);
+    if (!authRes.ok) return authRes.response;
+    const { role, state: userState, zone: userZone, id: userId } = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const filterMonthStr = searchParams.get("month");
@@ -44,12 +34,13 @@ export async function GET(request: Request) {
     const filterMonth = filterMonthStr ? parseInt(filterMonthStr) : now.getMonth() + 1;
     const filterYear = filterYearStr ? parseInt(filterYearStr) : now.getFullYear();
 
-    // 1. Build MeetingReport query based on role
-    // Match any report that has attendance or evaluation data entered or submitted
+    // 1. Build MeetingReport query based on role — exclude DRAFT/unsubmitted records from official statistics
     const whereClause: any = {
+      status: { not: "DRAFT" },
       OR: [
-        { attendanceRecord: { isNot: null } },
-        { afterMeetingReport: { isNot: null } },
+        { status: "APPROVED" },
+        { attendanceRecord: { status: "COMPLETED" } },
+        { afterMeetingReport: { status: "COMPLETED" } },
       ],
     };
 

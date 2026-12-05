@@ -41,9 +41,12 @@ interface UserProfileData {
   name: string;
   email: string;
   phoneNumber: string | null;
+  address?: string | null;
+  bloodGroup?: string | null;
   role: string;
   state: string | null;
   zone: string | null;
+  district: string | null;
   part: string | null;
   image: string | null;
   createdAt: string;
@@ -84,7 +87,8 @@ export default function ProfilePage() {
       setAuthUser(null);
       toast.success("Successfully logged out");
       setShowLogoutConfirm(false);
-      router.push("/login");
+      router.replace("/login");
+      router.refresh();
     } catch (err) {
       toast.error("Logout failed. Please try again.");
     } finally {
@@ -99,6 +103,8 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [email, setEmail] = useState("");
+  const [address, setAddress] = useState("");
+  const [bloodGroup, setBloodGroup] = useState("");
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState("");
@@ -123,6 +129,8 @@ export default function ProfilePage() {
       setName(data.user.name || "");
       setPhoneNumber(data.user.phoneNumber || "");
       setEmail(data.user.email || "");
+      setAddress(data.user.address || "");
+      setBloodGroup(data.user.bloodGroup || "");
     } catch (err: any) {
       console.error(err);
       toast.error(err.message || "Could not load profile details");
@@ -272,6 +280,8 @@ export default function ProfilePage() {
           name: name.trim(),
           phoneNumber: phoneNumber.trim() || null,
           email: email.trim().toLowerCase(),
+          address: address.trim() || null,
+          bloodGroup: bloodGroup.trim() || null,
         }),
       });
 
@@ -468,6 +478,7 @@ export default function ProfilePage() {
                         {[
                           profile.state ? `State: ${profile.state}` : null,
                           profile.zone ? `Zone: ${profile.zone}` : null,
+                          profile.district ? `District: ${profile.district}` : null,
                           profile.part ? `Part: ${profile.part}` : null,
                         ].filter(Boolean).join(" | ") || "Global Jurisdiction"}
                       </span>
@@ -675,6 +686,42 @@ export default function ProfilePage() {
                           />
                         </div>
                         <p className="text-[10px] text-slate-400 mt-1 font-medium">Used for system notices & login</p>
+                      </div>
+                    </div>
+
+                    {/* Residential Address & Blood Group */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                          Full Residential Address
+                        </label>
+                        <input
+                          type="text"
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          placeholder="Door No, Street, Village/Town, Mandal, Pin Code"
+                          className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-800 dark:text-slate-200 text-base sm:text-sm min-h-11 font-semibold focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                          Blood Group
+                        </label>
+                        <select
+                          value={bloodGroup}
+                          onChange={(e) => setBloodGroup(e.target.value)}
+                          className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-800 dark:text-slate-200 text-base sm:text-sm min-h-11 font-semibold focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all cursor-pointer"
+                        >
+                          <option value="">Select Blood Group</option>
+                          <option value="A+">A+</option>
+                          <option value="A-">A-</option>
+                          <option value="B+">B+</option>
+                          <option value="B-">B-</option>
+                          <option value="AB+">AB+</option>
+                          <option value="AB-">AB-</option>
+                          <option value="O+">O+</option>
+                          <option value="O-">O-</option>
+                        </select>
                       </div>
                     </div>
 
@@ -886,6 +933,13 @@ export default function ProfilePage() {
                     </div>
 
                     <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                      <span className="text-xs font-bold text-slate-500">District</span>
+                      <span className="text-xs font-black text-slate-800 dark:text-slate-200">
+                        {profile.district || "All Districts"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
                       <span className="text-xs font-bold text-slate-500">Part / Division</span>
                       <span className="text-xs font-black text-slate-800 dark:text-slate-200">
                         {profile.part || "General"}
@@ -1012,12 +1066,13 @@ export default function ProfilePage() {
 
         {/* Profile Sign Out Confirmation Dialog */}
         {showLogoutConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
             <div 
               className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
               onClick={() => !isLoggingOut && setShowLogoutConfirm(false)}
             />
-            <div className="relative w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl p-6 text-center animate-scaleIn z-50">
+            <div className="relative w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200/80 dark:border-slate-800 shadow-2xl p-6 pb-[max(1.5rem,var(--sab))] sm:pb-6 text-center animate-sheetSlideUp sm:animate-scaleIn z-50">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-2 mb-4" />
               <div className="h-14 w-14 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mx-auto mb-4">
                 <LogOut className="h-7 w-7" />
               </div>

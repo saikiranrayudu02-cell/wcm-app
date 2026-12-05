@@ -38,13 +38,16 @@ export function MeetingAssignmentHistoryModal({ meeting, onClose }: HistoryModal
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div 
-        className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-white animate-modal flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-2xl bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden text-white animate-sheetSlideUp sm:animate-modal flex flex-col max-h-[92dvh] pb-[var(--sab)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0 bg-slate-900/90">
+          <div className="h-1.5 w-11 rounded-full bg-slate-700" />
+        </div>
         {/* Header */}
         <div className="flex items-center justify-between p-5 sm:px-7 border-b border-slate-800 bg-slate-900/90">
           <div>

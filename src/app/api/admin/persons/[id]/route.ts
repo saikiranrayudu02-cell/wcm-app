@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { parseAuthoritativeDateIST, formatDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
@@ -10,13 +10,8 @@ export async function GET(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
     const { id: personId } = await props.params;
     const db = prisma as any;
@@ -106,27 +101,25 @@ export async function GET(
 
       // Overall booking status
       const bookingStatus = booking?.status || (vStatus === "COMPLETED" ? "CONFIRMED" : vStatus === "REJECTED" ? "CANCELLED" : "ON_HOLD");
+      const todayIST = formatDateIST(new Date());
+      const resolvedDate = parseAuthoritativeDateIST(booking?.meetingDateStr || sheet.meetingDates);
 
-      if (vStatus === "COMPLETED" && (aStatus === "COMPLETED" || eStatus === "COMPLETED")) {
+      if (vStatus === "COMPLETED" && aStatus === "COMPLETED" && eStatus === "COMPLETED") {
         completedMeetings++;
       } else if (bookingStatus === "CANCELLED") {
         cancelledMeetings++;
       } else if (bookingStatus === "ON_HOLD") {
         onHoldMeetings++;
-      } else {
+      } else if (!resolvedDate || resolvedDate.dateStr >= todayIST) {
         upcomingMeetings++;
       }
 
       // Collect meeting date
       let parsedDate = null;
-      if (sheet.meetingDates) {
-        const d = new Date(sheet.meetingDates);
-        if (!isNaN(d.getTime())) {
-          parsedDate = d;
-          meetingDatesList.push(d);
-        }
-      }
-      if (!parsedDate && sheet.createdAt) {
+      if (resolvedDate) {
+        parsedDate = resolvedDate.date;
+        meetingDatesList.push(resolvedDate.date);
+      } else if (sheet.createdAt) {
         meetingDatesList.push(new Date(sheet.createdAt));
       }
 
@@ -191,13 +184,8 @@ export async function PATCH(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
     const { id } = await props.params;
     const body = await request.json();

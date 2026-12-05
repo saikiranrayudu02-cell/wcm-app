@@ -1,24 +1,24 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = session.user as any;
+    const authRes = await requireActiveSession(["COORDINATOR", "LEADER", "ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
     const body = await request.json();
     const { meetingId, submit = false, ...aData } = body;
 
     if (!meetingId) {
       return NextResponse.json({ error: "meetingId is required to associate Attendance Form with a meeting." }, { status: 400 });
+    }
+
+    if (
+      (aData.membersAttended !== undefined && Number(aData.membersAttended) < 0) ||
+      (aData.pastorsAttended !== undefined && Number(aData.pastorsAttended) < 0)
+    ) {
+      return NextResponse.json({ error: "Attendance counts cannot be negative." }, { status: 400 });
     }
 
     const meeting = await prisma.meetingReport.findFirst({
@@ -41,6 +41,17 @@ export async function POST(request: Request) {
       return NextResponse.json({
         error: "Attendance Form is locked until Verification Form receives final Admin approval.",
       }, { status: 400 });
+    }
+
+    const currentAStatus = meeting.attendanceRecord?.status || "PENDING";
+    if (
+      user.role !== "ADMIN" &&
+      ["SUBMITTED", "FORWARDED_TO_STATE", "FORWARDED_TO_ADMIN", "COMPLETED"].includes(currentAStatus)
+    ) {
+      return NextResponse.json(
+        { error: `Attendance Form cannot be edited while its status is ${currentAStatus}.` },
+        { status: 403 }
+      );
     }
 
     const updatedRecord = await prisma.attendanceRecord.upsert({

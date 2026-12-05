@@ -4,7 +4,8 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { 
-  FileText, CalendarCheck, Plus, Bell, Eye, Pencil, X, Loader2, Trash2, BarChart3, Inbox, Calendar as CalendarIcon
+  FileText, CalendarCheck, Plus, Bell, Eye, Pencil, X, Loader2, Trash2, BarChart3, Inbox, Calendar as CalendarIcon,
+  Lock, CheckCircle2, Clock, MapPin, ArrowRight, Play, ClipboardList, FileSpreadsheet
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { useUIStore } from "@/store/ui-store";
@@ -14,6 +15,9 @@ import { FormStatusBadge } from "@/components/form-status-badge";
 import { FormTrackingTable } from "@/components/form-tracking-table";
 import { MonthlySummary } from "@/components/monthly-summary";
 import { CompletedVerificationsCalendar } from "@/components/completed-verifications-calendar";
+import { PullToRefresh } from "@/components/ui/pull-to-refresh";
+import { CardListSkeleton } from "@/components/ui/skeleton";
+import { AppPageHeader, AppSegmentedTabs } from "@/components/ui/app-primitives";
 
 export default function CoordinatorDashboardPage() {
   const { user, language } = useUIStore();
@@ -25,10 +29,11 @@ export default function CoordinatorDashboardPage() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notifsLoading, setNotifsLoading] = useState(true);
 
-  // Reports
+  // Reports & Assigned Meetings
   const [reports, setReports] = useState<any[]>([]);
   const [reportsLoading, setReportsLoading] = useState(true);
-  const [creatingReport, setCreatingReport] = useState(false);
+  const [assignedMeetings, setAssignedMeetings] = useState<any[]>([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(true);
 
   // Mapped verification records for Calendar View
   const calendarVerifications = React.useMemo(() => {
@@ -81,6 +86,21 @@ export default function CoordinatorDashboardPage() {
     }
   };
 
+  const fetchAssignedMeetings = async () => {
+    setMeetingsLoading(true);
+    try {
+      const res = await fetch("/api/meetings");
+      if (res.ok) {
+        const data = await res.json();
+        setAssignedMeetings(Array.isArray(data) ? data : data.meetings || []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch assigned meetings", err);
+    } finally {
+      setMeetingsLoading(false);
+    }
+  };
+
   const fetchNotifications = async () => {
     try {
       const res = await fetch("/api/notifications");
@@ -105,6 +125,7 @@ export default function CoordinatorDashboardPage() {
     fetchUser();
     fetchNotifications();
     fetchReports();
+    fetchAssignedMeetings();
   }, []);
 
   const handleMarkAsRead = async (id: string) => {
@@ -123,20 +144,6 @@ export default function CoordinatorDashboardPage() {
     }
   };
 
-  const handleCreateReport = async () => {
-    setCreatingReport(true);
-    try {
-      const res = await fetch("/api/reports/create", { method: "POST" });
-      if (!res.ok) throw new Error("Failed to create report");
-      const data = await res.json();
-      toast.success("Report Draft Created");
-      router.push(`/coordinator/report/${data.id}`);
-    } catch (err) {
-      toast.error("Failed to create a new report");
-    } finally {
-      setCreatingReport(false);
-    }
-  };
 
 
   const handleDeleteReport = async (id: string) => {
@@ -157,186 +164,269 @@ export default function CoordinatorDashboardPage() {
     }
   };
 
+  const pendingAssignedMeetings = React.useMemo(() => {
+    return assignedMeetings.filter((m) => !m.meetingReport && !m.report && !m.meetingReportId);
+  }, [assignedMeetings]);
+
   return (
     <DashboardLayout>
-      <div className="space-y-4 sm:space-y-6 animate-fadeIn">
-        {/* Compact App Welcome & KPI Summary Card */}
-        <div className="rounded-2xl p-4 sm:p-6 bg-card border border-border shadow-xs text-left relative overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-black tracking-tight text-foreground uppercase">
-                  {translate("Welcome", language)}, {username}!
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                  Coordinator
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground font-medium mt-0.5">
-                Field Operations & Verification Management Portal
-              </p>
-            </div>
-
-            {/* Quick Action Buttons */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={handleCreateReport}
-                disabled={creatingReport}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white transition-all duration-150 cursor-pointer disabled:opacity-50 active:scale-95 shadow-2xs min-h-10"
-              >
-                {creatingReport ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                New Report
-              </button>
+      <PullToRefresh onRefresh={async () => { await Promise.all([fetchReports(), fetchAssignedMeetings(), fetchNotifications()]); }}>
+      <div className="space-y-3 text-left">
+        {/* Compact Operational Header */}
+        <AppPageHeader
+          title={username}
+          subtitle="Coordinator workspace"
+          actions={
+            <>
               <button
                 onClick={() => router.push("/coordinator/received-meetings")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-accent hover:bg-accent/80 border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground transition-all duration-150 cursor-pointer active:scale-95 min-h-10"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3 h-9 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
-                <Inbox className="h-3.5 w-3.5 text-primary" />
-                Received
+                <Inbox className="h-3.5 w-3.5" />
+                <span>Received</span>
               </button>
               <button
                 onClick={() => router.push("/coordinator/confirmations")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-accent hover:bg-accent/80 border border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-foreground transition-all duration-150 cursor-pointer active:scale-95 min-h-10"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-accent px-3 h-9 text-xs font-semibold text-foreground transition-colors cursor-pointer"
               >
                 <CalendarCheck className="h-3.5 w-3.5 text-amber-500" />
-                Confirmations
+                <span className="hidden sm:inline">Confirmations</span>
               </button>
-            </div>
-          </div>
+            </>
+          }
+        />
 
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-4 pt-3">
-            <div className="p-2.5 rounded-xl bg-accent/40 border border-border/50 text-left">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
-                Total Reports
-              </span>
-              <span className="text-base sm:text-xl font-black text-foreground mt-0.5 block">
-                {reports.length}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-accent/40 border border-border/50 text-left">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 block truncate">
-                In Review / Draft
-              </span>
-              <span className="text-base sm:text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5 block">
-                {reports.filter((r) => r.status === "DRAFT" || r.status === "PENDING" || r.status === "IN_REVIEW").length}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-xl bg-accent/40 border border-border/50 text-left">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block truncate">
-                Approved
-              </span>
-              <span className="text-base sm:text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                {reports.filter((r) => r.status === "APPROVED" || r.status === "CONFIRMED").length}
-              </span>
-            </div>
+        {/* Compact 3-Metric Strip */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
+            <span className="text-[11px] font-medium text-muted-foreground block truncate">Assigned</span>
+            <span className="text-lg font-semibold text-foreground">{assignedMeetings.length}</span>
+          </div>
+          <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
+            <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 block truncate">In Review</span>
+            <span className="text-lg font-semibold text-amber-600 dark:text-amber-400">
+              {reports.filter((r) => ["DRAFT", "SUBMITTED", "ZONE_LEADER_REVIEW", "STATE_LEADER_REVIEW", "ADMIN_REVIEW", "REQUEST_CHANGES"].includes(r.status)).length}
+            </span>
+          </div>
+          <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
+            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 block truncate">Approved</span>
+            <span className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
+              {reports.filter((r) => r.status === "APPROVED").length}
+            </span>
           </div>
         </div>
 
-        {/* Announcements Panel */}
-        <div className="glass-card rounded-2xl text-left p-4 sm:p-6">
-          <h3 className="text-xs font-black uppercase tracking-widest text-foreground flex items-center gap-2 border-b border-border/30 pb-3 mb-4">
-            <Bell className="h-4.5 w-4.5 text-primary" />
-            Admin Announcements
-          </h3>
-
-          {notifsLoading ? (
-            <div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-400">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent"></div>
-              <span className="text-xs font-bold uppercase tracking-wider">Loading announcements...</span>
+        {/* Prioritized Assigned Meetings & Pending Actions */}
+        {pendingAssignedMeetings.length > 0 && (
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Inbox className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                <h2 className="text-xs font-semibold text-foreground">
+                  Assigned Meetings Ready to Start ({pendingAssignedMeetings.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/coordinator/received-meetings")}
+                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+              >
+                View all
+              </button>
             </div>
-          ) : notifications.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider italic">
-              No recent announcements.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {notifications.slice(0, 3).map((n) => (
-                <div 
-                  key={n.id} 
-                  className={`border rounded-xl p-4 transition-all flex flex-col sm:flex-row justify-between sm:items-center gap-4 ${
-                    n.read 
-                      ? "bg-slate-50/50 dark:bg-slate-800/10 border-slate-100 dark:border-slate-800/50 opacity-80" 
-                      : "bg-linear-to-br from-white to-blue-50/10 dark:from-slate-900 dark:to-blue-950/5 border-blue-100 dark:border-blue-950/50 shadow-sm border-l-4 border-l-blue-500"
-                  }`}
+            <div className="space-y-2">
+              {pendingAssignedMeetings.slice(0, 3).map((m) => (
+                <div
+                  key={m.id}
+                  className="p-3 rounded-xl bg-card border border-border/70 flex items-center justify-between gap-3"
                 >
-                  <div className="space-y-1">
-                    <h4 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-2 uppercase tracking-wide">
-                      {!n.read && <span className="h-2 w-2 rounded-full bg-blue-500 inline-block animate-pulse"></span>}
-                      {n.title}
-                    </h4>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 font-medium leading-relaxed">{n.message}</p>
-                    <span className="text-[9px] text-slate-400 dark:text-slate-500 block font-mono">
-                      {new Date(n.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-                    </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                        {m.meetingCode || "MEETING"}
+                      </span>
+                      <span className="text-xs font-semibold text-foreground truncate">
+                        {m.location || [m.district, m.zone, m.state].filter(Boolean).join(", ") || "Assigned Location"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                      {m.meetingDate ? new Date(m.meetingDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Scheduled"} • Verification Form pending
+                    </p>
                   </div>
-                  {!n.read && (
-                    <button
-                      onClick={() => handleMarkAsRead(n.id)}
-                      className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 cursor-pointer"
-                    >
-                      Mark read
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/coordinator/verification?meetingId=${m.id}`)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 shrink-0 cursor-pointer"
+                  >
+                    <Play className="h-3 w-3" />
+                    <span>Start</span>
+                  </button>
                 </div>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        {/* Mobile-Friendly Native Segmented Control */}
-        <div className="flex overflow-x-auto no-scrollbar border border-border bg-card p-1 rounded-2xl gap-1 w-full sm:w-fit shadow-xs">
-          <button
-            type="button"
-            onClick={() => setDashboardTab("reports")}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2 font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer whitespace-nowrap min-h-10 active:scale-95 ${
-              dashboardTab === "reports"
-                ? "bg-primary text-white shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <FileText className="h-4 w-4" />
-            <span>Reports</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDashboardTab("calendar")}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2 font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer whitespace-nowrap min-h-10 active:scale-95 ${
-              dashboardTab === "calendar"
-                ? "bg-primary text-white shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <CalendarIcon className="h-4 w-4" />
-            <span>Calendar</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDashboardTab("analytics")}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2 font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer whitespace-nowrap min-h-10 active:scale-95 ${
-              dashboardTab === "analytics"
-                ? "bg-primary text-white shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <BarChart3 className="h-4 w-4" />
-            <span>Monthly Summary</span>
-          </button>
-        </div>
+        {/* Clean Segmented Control */}
+        <AppSegmentedTabs
+          value={dashboardTab}
+          onChange={(t) => setDashboardTab(t)}
+          tabs={[
+            { id: "reports", label: "Reports", count: reports.length, icon: <FileText className="h-3.5 w-3.5" /> },
+            { id: "calendar", label: "Calendar", icon: <CalendarIcon className="h-3.5 w-3.5" /> },
+            { id: "analytics", label: "Summary", icon: <BarChart3 className="h-3.5 w-3.5" /> },
+          ]}
+        />
 
         {/* Tab 1: Meeting Reports & Unified Form Tracking */}
         {dashboardTab === "reports" && (
-          <div className="glass-card rounded-2xl text-left p-4 sm:p-6 animate-fadeIn">
-            <FormTrackingTable
-              reports={reports}
-              loading={reportsLoading}
-              currentRole="COORDINATOR"
-              currentUsername={username}
-              onRefresh={fetchReports}
-              onDeleteReport={handleDeleteReport}
-              title="My Meeting Reports & Form Tracking"
-              subtitle="Track submitted forms through Coordinator → Zonal Leader → State Leader → Admin workflow stages."
-            />
+          <div className="space-y-3 animate-fadeIn">
+            {/* Dedicated 3-Form Assigned Meeting Workspace Cards */}
+            {reports.length > 0 && (
+              <div className="space-y-2.5">
+                {reports.map((r) => {
+                  const vStatus = (r.verificationSheet?.status || r.verificationStatus || "DRAFT").toUpperCase();
+                  const aStatus = (r.attendanceRecord?.status || r.attendanceStatus || "DRAFT").toUpperCase();
+                  const eStatus = (r.afterMeetingReport?.status || r.evaluationStatus || "DRAFT").toUpperCase();
+                  const unlocked =
+                    vStatus === "COMPLETED" ||
+                    vStatus === "APPROVED" ||
+                    r.verificationStatus === "COMPLETED" ||
+                    r.verificationStatus === "APPROVED";
+
+                  const pendingStageLabel =
+                    vStatus === "REJECTED" || vStatus === "REQUEST_CHANGES"
+                      ? "Needs revision"
+                      : vStatus === "FORWARDED_TO_ADMIN" || vStatus === "ADMIN_REVIEW"
+                      ? "Pending Admin approval"
+                      : vStatus === "FORWARDED_TO_STATE" || vStatus === "STATE_LEADER_REVIEW"
+                      ? "Under State review"
+                      : vStatus === "SUBMITTED" || vStatus === "ZONE_LEADER_REVIEW"
+                      ? "Under Zone review"
+                      : "Submit Verification first";
+
+                  return (
+                    <div
+                      key={r.id}
+                      className="rounded-2xl bg-card border border-border/70 p-3.5 space-y-3 shadow-2xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[11px] font-mono font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                              {r.reportId || "RPT"}
+                            </span>
+                            <h3 className="text-sm font-semibold text-foreground truncate">
+                              {r.title || r.verificationSheet?.churchMinistryName || "Assigned Meeting"}
+                            </h3>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                            {r.verificationSheet?.stateDistrictCity || r.location || "Location"} {r.verificationSheet?.meetingDates ? `• ${r.verificationSheet.meetingDates}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/coordinator/report/${r.id}`)}
+                          className="h-8 px-2.5 rounded-lg border border-border bg-background hover:bg-accent text-xs font-medium text-foreground inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <span>Workspace</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      </div>
+
+                      {/* 3 Linked Forms: Verification, Attendance, After Meeting Evaluation */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {/* 1. Verification */}
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/coordinator/report/${r.id}?step=1`)}
+                          className="p-2.5 rounded-xl border border-border/70 bg-background hover:bg-accent/50 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <ClipboardList className="h-3.5 w-3.5 text-primary shrink-0" />
+                              <span className="truncate">Verification</span>
+                            </span>
+                            <span className="text-[11px] text-muted-foreground block mt-0.5">Step 1</span>
+                          </div>
+                          <FormStatusBadge status={vStatus} size="sm" />
+                        </button>
+
+                        {/* 2. Attendance */}
+                        <button
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => unlocked && router.push(`/coordinator/attendance?reportId=${r.id}`)}
+                          className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
+                            unlocked
+                              ? "border-border/70 bg-background hover:bg-accent/50 cursor-pointer"
+                              : "border-border/40 bg-muted/40 opacity-70 cursor-not-allowed"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              {unlocked ? (
+                                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                              ) : (
+                                <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                              )}
+                              <span className="truncate">Attendance</span>
+                            </span>
+                            <span className="text-[11px] text-muted-foreground block mt-0.5">
+                              {unlocked ? "Unlocked" : pendingStageLabel}
+                            </span>
+                          </div>
+                          <FormStatusBadge status={aStatus} isLocked={!unlocked} size="sm" />
+                        </button>
+
+                        {/* 3. After-Meeting Evaluation */}
+                        <button
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => unlocked && router.push(`/coordinator/after-meeting?reportId=${r.id}`)}
+                          className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
+                            unlocked
+                              ? "border-border/70 bg-background hover:bg-accent/50 cursor-pointer"
+                              : "border-border/40 bg-muted/40 opacity-70 cursor-not-allowed"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              {unlocked ? (
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                              ) : (
+                                <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                              )}
+                              <span className="truncate">Evaluation</span>
+                            </span>
+                            <span className="text-[11px] text-muted-foreground block mt-0.5">
+                              {unlocked ? "Unlocked" : pendingStageLabel}
+                            </span>
+                          </div>
+                          <FormStatusBadge status={eStatus} isLocked={!unlocked} size="sm" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="glass-card rounded-2xl text-left p-4 sm:p-6">
+              <FormTrackingTable
+                reports={reports}
+                loading={reportsLoading || meetingsLoading}
+                currentRole="COORDINATOR"
+                currentUsername={username}
+                onRefresh={() => {
+                  fetchReports();
+                  fetchAssignedMeetings();
+                }}
+                onDeleteReport={handleDeleteReport}
+                title="My Meeting Reports & Form Tracking"
+                subtitle="Track submitted forms through Coordinator → Zonal Leader → State Leader → Admin workflow stages."
+              />
+            </div>
           </div>
         )}
 
@@ -357,6 +447,8 @@ export default function CoordinatorDashboardPage() {
             <MonthlySummary role="COORDINATOR" user={user} language={language} />
           </div>
         )}
-      </div>    </DashboardLayout>
+      </div>
+      </PullToRefresh>
+    </DashboardLayout>
   );
 }

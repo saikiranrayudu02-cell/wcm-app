@@ -1,24 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { formatDateIST } from "@/lib/date-ist";
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const role = (session.user as any).role;
-    if (role !== "COORDINATOR" && role !== "LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const user = session.user as any;
+    const authRes = await requireActiveSession(["COORDINATOR", "LEADER", "ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     let body: any = {};
     try {
@@ -27,67 +16,84 @@ export async function POST(request: Request) {
       body = {};
     }
 
-    const { title, meetingId: customMeetingId } = body;
+    const { title, meetingId, parentMeetingId } = body;
+    const targetMeetingId = parentMeetingId || meetingId;
 
-    // Generate unique report ID (MR-YYYY-XXXXX or custom meetingId) safely
-    const year = new Date().getFullYear();
-    let reportId = "";
-
-    if (customMeetingId && typeof customMeetingId === "string" && customMeetingId.trim().length > 0) {
-      const sanitized = customMeetingId.trim().toUpperCase();
-      const existing = await prisma.meetingReport.findUnique({ where: { reportId: sanitized } });
-      if (existing) {
-        return NextResponse.json({ error: `Meeting ID "${sanitized}" already exists.` }, { status: 409 });
-      }
-      reportId = sanitized;
-    } else {
-      let attempts = 0;
-      while (attempts < 5) {
-        const count = await prisma.meetingReport.count();
-        const candidateId = attempts === 0
-          ? `MR-${year}-${String(count + 1).padStart(5, "0")}`
-          : `MR-${year}-${String(count + 1).padStart(5, "0")}-${Math.floor(100 + Math.random() * 900)}`;
-
-        const exists = await prisma.meetingReport.findUnique({ where: { reportId: candidateId } });
-        if (!exists) {
-          reportId = candidateId;
-          break;
-        }
-        attempts++;
-      }
-
-      if (!reportId) {
-        reportId = `MR-${year}-${Date.now().toString().slice(-6)}`;
-      }
+    if (!targetMeetingId || typeof targetMeetingId !== "string") {
+      return NextResponse.json(
+        {
+          error:
+            "A valid Admin-created Meeting ID is required. Standalone reports cannot be created without an assigned Meeting.",
+        },
+        { status: 400 }
+      );
     }
+
+    const parentMeeting = await prisma.meeting.findUnique({
+      where: { id: targetMeetingId },
+      include: { meetingReport: true },
+    });
+
+    if (!parentMeeting) {
+      return NextResponse.json(
+        { error: "Parent Meeting not found." },
+        { status: 404 }
+      );
+    }
+
+    if (user.role !== "ADMIN" && parentMeeting.currentAssigneeId !== user.id) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: You can only start a report for a Meeting assigned to you.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (parentMeeting.meetingReportId && parentMeeting.meetingReport) {
+      return NextResponse.json({
+        message: "Meeting Report already exists for this Meeting",
+        id: parentMeeting.meetingReport.id,
+        reportId: parentMeeting.meetingReport.reportId,
+        title: parentMeeting.meetingReport.title,
+      });
+    }
+
+    const year = new Date().getFullYear();
+    const count = await prisma.meetingReport.count();
+    const reportId = `MR-${year}-${String(count + 1).padStart(5, "0")}`;
 
     const report = await prisma.$transaction(async (tx) => {
       const createdReport = await tx.meetingReport.create({
         data: {
           reportId,
-          title: title?.trim() || `Outreach Meeting ${reportId}`,
-          leaderId: user.id,
+          title:
+            title?.trim() ||
+            `Outreach: ${parentMeeting.organizerName} (${parentMeeting.district})`,
+          leaderId: parentMeeting.currentAssigneeId || user.id,
           status: "DRAFT",
           version: 1,
         },
       });
 
-      // Initialize Verification Sheet in PENDING status
       await tx.verificationSheet.create({
         data: {
           meetingReportId: createdReport.id,
           status: "PENDING",
-          convenerName: "",
+          convenerName: parentMeeting.organizerName,
           churchMinistryName: "",
-          stateDistrictCity: "",
+          stateDistrictCity: `${parentMeeting.state}, ${parentMeeting.district}`,
+          state: parentMeeting.state,
+          district: parentMeeting.district,
           contactNumber: "",
-          meetingDates: "",
+          meetingDates: formatDateIST(parentMeeting.meetingDate),
           numberOfDays: 1,
           expectedAttendance: 0,
           yearsOfMinistry: 0,
           churchMembers: 0,
           workersLeaders: 0,
-          knowAboutWcm: "",
+          knowAboutWcm: "Admin Assignment",
           readWcmBooks: false,
           attendedProphetMeeting: false,
           meetingHallStage: "",
@@ -97,21 +103,32 @@ export async function POST(request: Request) {
         },
       });
 
+      await tx.meeting.update({
+        where: { id: parentMeeting.id },
+        data: {
+          meetingReportId: createdReport.id,
+          status:
+            parentMeeting.status === "FORWARDED_TO_COORDINATOR"
+              ? "IN_PROGRESS"
+              : parentMeeting.status,
+        },
+      });
+
       await tx.reportAuditLog.create({
         data: {
           meetingReportId: createdReport.id,
           actorId: user.id,
           action: "MEETING_CREATED",
-          details: `Meeting ${reportId} created by Coordinator ${user.username}`,
+          details: `Meeting Report ${reportId} linked to Admin Meeting ${parentMeeting.id} by ${user.username}`,
           formType: "MEETING",
         },
       });
 
       return createdReport;
-    }, { maxWait: 20000, timeout: 30000 });
+    });
 
     return NextResponse.json({
-      message: "Meeting Created Successfully",
+      message: "Meeting Report Created Successfully",
       id: report.id,
       reportId: report.reportId,
       title: report.title,

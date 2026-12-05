@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession, canUserAccessReport } from "@/lib/auth-guards";
+import { prisma } from "@/lib/prisma";
 import {
   validateMediaUpload,
   uploadToStorage,
@@ -11,18 +11,38 @@ export const maxDuration = 60; // Allow 60s for video uploads
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const category = formData.get("category") as string | null;
     const recordId = (formData.get("recordId") as string) || "draft";
+
+    if (recordId !== "draft") {
+      const report = await prisma.meetingReport.findUnique({
+        where: { id: recordId },
+        include: {
+          leader: {
+            select: {
+              state: true,
+              zone: true,
+              stateId: true,
+              zoneId: true,
+              parentZonalLeaderId: true,
+            },
+          },
+          verificationSheet: { select: { state: true, zone: true } },
+        },
+      });
+      if (!report) {
+        return NextResponse.json({ error: "Target report not found" }, { status: 404 });
+      }
+      if (!canUserAccessReport(user, report)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
 
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -50,7 +70,9 @@ export async function POST(request: Request) {
     if (category === "EVALUATION_IMAGE") folder = "evaluation-images";
     if (category === "EVALUATION_VIDEO") folder = "evaluation-videos";
 
-    const sanitizedRecordId = recordId.replace(/[^a-zA-Z0-9_-]/g, "");
+    const sanitizedRecordId = recordId === "draft"
+      ? `draft_${user.id}`
+      : recordId.replace(/[^a-zA-Z0-9_-]/g, "");
     const safeBaseName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const uniqueFileName = `${Date.now()}_${safeBaseName}`;
     const storagePath = `${folder}/${sanitizedRecordId}/${uniqueFileName}`;
@@ -82,17 +104,52 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     const { storagePath } = await request.json();
     if (!storagePath || typeof storagePath !== "string") {
       return NextResponse.json({ error: "storagePath is required" }, { status: 400 });
+    }
+
+    if (storagePath.includes("..")) {
+      return NextResponse.json({ error: "Invalid storagePath" }, { status: 400 });
+    }
+
+    if (user.role !== "ADMIN") {
+      const isUserDraft = storagePath.includes(`/draft_${user.id}/`);
+      if (!isUserDraft) {
+        const vMedia = await (prisma as any).verificationMedia.findFirst({
+          where: { storagePath },
+          include: {
+            verificationSheet: {
+              include: { meetingReport: { select: { leaderId: true } } },
+            },
+          },
+        });
+        const eMedia = !vMedia
+          ? await (prisma as any).evaluationMedia.findFirst({
+              where: { storagePath },
+              include: {
+                afterMeetingReport: {
+                  include: { meetingReport: { select: { leaderId: true } } },
+                },
+              },
+            })
+          : null;
+
+        const ownerId =
+          vMedia?.verificationSheet?.meetingReport?.leaderId ||
+          eMedia?.afterMeetingReport?.meetingReport?.leaderId;
+
+        if (!ownerId || ownerId !== user.id) {
+          return NextResponse.json(
+            { error: "Forbidden: You are not authorized to delete this media file" },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     const deleted = await deleteFromStorage(storagePath);
