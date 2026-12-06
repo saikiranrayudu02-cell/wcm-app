@@ -175,8 +175,8 @@ export function FormTrackingTable({
                       {r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}
                     </h4>
                     <span className="text-[10px] text-foreground/50 font-semibold block">
-                      Coordinator: {r.coordinatorName || r.leader?.username || "Leader"}
-                      {r.zone && ` • ${r.zone}`}
+                      Coordinator: {r.coordinatorName || r.leader?.name || r.leader?.username || "Leader"}
+                      {(r.areaLabel || r.zone) && ` • ${r.areaLabel || r.zone}`}
                       {r.state && ` • ${r.state}`}
                     </span>
                   </div>
@@ -264,9 +264,9 @@ export function FormTrackingTable({
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="font-bold block text-xs text-foreground">{r.coordinatorName || r.leader?.username}</span>
+                      <span className="font-bold block text-xs text-foreground">{r.coordinatorName || r.leader?.name || r.leader?.username}</span>
                       <span className="text-[10px] text-foreground/50 block font-medium">
-                        {r.zone || r.leader?.zone || "Zone"} • {r.state || r.leader?.state || "State"}
+                        {r.areaLabel || r.zone || r.leader?.zone || "Zone"} • {r.state || r.leader?.state || "State"}
                       </span>
                     </td>
                     <td className="px-4 py-4 text-center">

@@ -1100,10 +1100,10 @@ function AdminDashboardContent() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">
-                          {r.reportId}
+                          {r.meetingReferenceId || r.reportId}
                         </div>
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                          {r.title || `Outreach Meeting ${r.reportId}`}
+                          {r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}
                         </h4>
                         <div className="flex flex-wrap items-center gap-1 mt-1">
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
@@ -1150,8 +1150,8 @@ function AdminDashboardContent() {
                         <span className="font-bold text-slate-900 dark:text-white truncate max-w-50 text-right">{r.location || "N/A"}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-600 dark:text-slate-400 font-bold">Zone:</span>
-                        <span className="font-bold text-slate-900 dark:text-white">{r.leader?.zone || "N/A"}</span>
+                        <span className="text-slate-600 dark:text-slate-400 font-bold">Area:</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{r.areaLabel || r.zone || r.leader?.zone || "N/A"}</span>
                       </div>
                     </div>
 
@@ -1185,18 +1185,18 @@ function AdminDashboardContent() {
                     {reportsList.map((r) => (
                       <tr key={r.id} className="hover:bg-slate-100/60 dark:hover:bg-slate-800/60 transition-colors">
                         <td className="px-5 py-4">
-                          <div className="font-mono text-xs font-black text-blue-600 dark:text-blue-400">{r.reportId}</div>
-                          <div className="font-bold text-xs text-slate-900 dark:text-white mt-0.5">{r.title || `Outreach Meeting ${r.reportId}`}</div>
+                          <div className="font-mono text-xs font-black text-blue-600 dark:text-blue-400">{r.meetingReferenceId || r.reportId}</div>
+                          <div className="font-bold text-xs text-slate-900 dark:text-white mt-0.5">{r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}</div>
                           <div className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-0.5">{r.meetingDates || "N/A"} • {r.location || "N/A"}</div>
                         </td>
                         <td className="px-5 py-4">
-                          <span className="font-bold block text-xs text-slate-900 dark:text-white">{r.coordinatorName || r.leader?.username}</span>
+                          <span className="font-bold block text-xs text-slate-900 dark:text-white">{r.coordinatorName || r.leader?.name || r.leader?.username}</span>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
                               {r.state}
                             </span>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
-                              {r.zone} Zone
+                              {r.areaLabel || r.zone}
                             </span>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
                               {r.district}

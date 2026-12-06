@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { isVerificationFinallyApproved } from "@/lib/form-schemas";
-import { buildCanonicalIdentity } from "@/lib/meeting-workflow";
+import { resolveAuthoritativeGeography } from "@/lib/geographic";
+import { buildCanonicalIdentity, buildZonePartMap, resolveAuthoritativeCoordinator } from "@/lib/meeting-workflow";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
     const authRes = await requireActiveSession();
     if (!authRes.ok) return authRes.response;
 
-    const { role, state: userState, zone: userZone, id: userId } = authRes.user;
+    const { role, state: userState, zone: userZone, stateId: userStateId, zoneId: userZoneId, id: userId } = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const filterState = searchParams.get("state") || undefined;
@@ -24,9 +25,9 @@ export async function GET(request: Request) {
     if (role === "COORDINATOR" || role === "LEADER") {
       whereClause = { leaderId: userId };
     } else if (role === "ZONE_LEADER") {
-      if (!userZone) return NextResponse.json([]);
+      if (!userZone && !userZoneId) return NextResponse.json([]);
       whereClause = {
-        OR: [{ leader: { zone: userZone } }, { verificationSheet: { zone: userZone } }],
+        ...(userZoneId ? { leader: { zoneId: userZoneId } } : { leader: { zone: userZone } }),
         AND: [
           {
             OR: [
@@ -39,9 +40,11 @@ export async function GET(request: Request) {
         ],
       };
     } else if (role === "STATE_LEADER") {
-      if (!userState) return NextResponse.json([]);
+      if (!userState && !userStateId) return NextResponse.json([]);
       whereClause = {
-        OR: [{ leader: { state: userState } }, { verificationSheet: { state: userState } }],
+        ...(userStateId
+          ? { leader: { stateId: userStateId } }
+          : { OR: [{ leader: { state: userState } }, { meetingAssignment: { state: userState } }] }),
         AND: [
           {
             OR: [
@@ -66,51 +69,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const effectiveState = role === "STATE_LEADER" ? userState : filterState;
-    const effectiveZone = role === "ZONE_LEADER" ? userZone : filterZone;
-
-    const andConditions: any[] = [];
-
-    if (effectiveState) {
-      andConditions.push({
-        OR: [
-          { verificationSheet: { state: effectiveState } },
-          { leader: { state: effectiveState } },
-        ],
-      });
-    }
-
-    if (effectiveZone) {
-      andConditions.push({
-        OR: [
-          { verificationSheet: { zone: effectiveZone } },
-          { leader: { zone: effectiveZone } },
-        ],
-      });
-    }
-
-    if (filterDistrict) {
-      andConditions.push({
-        verificationSheet: { district: filterDistrict },
-      });
-    }
-
-    if (filterPart) {
-      andConditions.push({
-        OR: [
-          { verificationSheet: { part: filterPart } },
-          { leader: { part: filterPart } },
-        ],
-      });
-    }
-
-    if (andConditions.length > 0) {
-      whereClause = {
-        AND: [whereClause, ...andConditions],
-      };
-    }
-
     const db = prisma as any;
+    const zonePartMap = await buildZonePartMap();
 
     const dbReports = await db.meetingReport.findMany({
       where: whereClause,
@@ -124,6 +84,8 @@ export async function GET(request: Request) {
             state: true,
             part: true,
             zone: true,
+            stateId: true,
+            zoneId: true,
           },
         },
         meetingAssignment: {
@@ -140,6 +102,19 @@ export async function GET(request: Request) {
             travelMode: true,
             stayLocation: true,
             status: true,
+            currentAssignee: {
+              select: {
+                id: true,
+                username: true,
+                name: true,
+                role: true,
+                state: true,
+                part: true,
+                zone: true,
+                stateId: true,
+                zoneId: true,
+              },
+            },
             attachments: {
               select: {
                 id: true,
@@ -266,6 +241,13 @@ export async function GET(request: Request) {
 
       const sheet = r.verificationSheet;
       const identity = buildCanonicalIdentity(r);
+      const coordinator = resolveAuthoritativeCoordinator(r);
+      const geography = resolveAuthoritativeGeography({
+        meeting: r.meetingAssignment,
+        leader: coordinator,
+        sheet,
+        zonePartMap,
+      });
 
       return {
         id: r.id,
@@ -278,7 +260,8 @@ export async function GET(request: Request) {
         attachments: r.meetingAssignment?.attachments || [],
         title: r.title || `Outreach Meeting ${identity.meetingReferenceId || r.reportId}`,
         submissionDate: r.submittedAt || r.createdAt,
-        coordinatorName: sheet?.convenerName || r.leader.name || r.leader.username,
+        coordinatorName: coordinator.name,
+        convenerName: sheet?.convenerName || r.meetingAssignment?.organizerName || null,
         status: r.status,
         rawStatus: r.status,
         version: r.version,
@@ -289,11 +272,14 @@ export async function GET(request: Request) {
         isAttendanceLocked: !unlocked,
         isEvaluationLocked: !unlocked,
         meetingDates: sheet?.meetingDates || "N/A",
-        location: r.attendanceRecord?.location || sheet?.stateDistrictCity || "N/A",
-        state: sheet?.state || r.leader?.state || "Location Not Assigned",
-        zone: sheet?.zone || r.leader?.zone || "General Zone",
-        district: sheet?.district || r.meetingAssignment?.district || "General District",
-        part: sheet?.part || r.leader?.part || "General Unit",
+        location: r.attendanceRecord?.location || geography.fullLocationLabel,
+        state: geography.state,
+        zone: geography.zone || "General Zone",
+        district: geography.district || "General District",
+        part: geography.part || "",
+        village: geography.village || "",
+        areaLabel: geography.areaLabel,
+        geography,
         isCallLocked: Boolean(sheet?.isCallLocked),
         callLockedReason: sheet?.callLockedReason || null,
         callAnsweredAt: sheet?.callAnsweredAt || null,
@@ -311,7 +297,15 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json(reports);
+    const filteredReports = reports.filter((r: any) => {
+      if (filterState && r.state.toLowerCase() !== filterState.toLowerCase()) return false;
+      if (filterZone && (r.zone || "").toLowerCase() !== filterZone.toLowerCase()) return false;
+      if (filterDistrict && (r.district || "").toLowerCase() !== filterDistrict.toLowerCase()) return false;
+      if (filterPart && (r.part || "").toLowerCase() !== filterPart.toLowerCase()) return false;
+      return true;
+    });
+
+    return NextResponse.json(filteredReports);
   } catch (err) {
     console.error("GET /api/reports error:", err);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });

@@ -973,7 +973,7 @@ export default function ProfilePage() {
                         >
                           <div>
                             <p className="font-bold text-slate-800 dark:text-slate-200 font-mono">
-                              {report.reportId}
+                              {(report as any).meetingReferenceId || (report as any).meetingAssignment?.referenceId || report.reportId}
                             </p>
                             <p className="text-[10px] text-slate-400 font-semibold mt-0.5">
                               {new Date(report.createdAt).toLocaleDateString([], { month: "short", day: "numeric" })}

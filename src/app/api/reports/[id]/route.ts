@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession, canUserAccessReport } from "@/lib/auth-guards";
 import { isVerificationFinallyApproved } from "@/lib/form-schemas";
+import { resolveAuthoritativeGeography } from "@/lib/geographic";
 import {
   buildCanonicalIdentity,
+  buildZonePartMap,
   normalizeEvaluationMediaPayload,
   normalizeVerificationMediaPayload,
+  resolveAuthoritativeCoordinator,
   resolveMeetingReport,
   saveAttendanceForm,
   saveEvaluationForm,
@@ -56,6 +59,14 @@ export async function GET(
 
     const unlocked = isVerificationFinallyApproved(vStatus);
     const identity = buildCanonicalIdentity(report);
+    const coordinator = resolveAuthoritativeCoordinator(report);
+    const zonePartMap = await buildZonePartMap();
+    const geography = resolveAuthoritativeGeography({
+      meeting: report.meetingAssignment,
+      leader: coordinator,
+      sheet: report.verificationSheet,
+      zonePartMap,
+    });
 
     return NextResponse.json({
       id: report.id,
@@ -64,6 +75,15 @@ export async function GET(
       meetingReferenceId: identity.meetingReferenceId,
       meetingReportId: identity.meetingReportId,
       identity,
+      coordinatorName: coordinator.name,
+      convenerName: report.verificationSheet?.convenerName || report.meetingAssignment?.organizerName || null,
+      geography,
+      state: geography.state,
+      part: geography.part || "",
+      zone: geography.zone || "",
+      district: geography.district || "",
+      village: geography.village || "",
+      areaLabel: geography.areaLabel,
       meetingAssignment: report.meetingAssignment || null,
       attachments: report.meetingAssignment?.attachments || [],
       title: report.title || `Outreach Meeting ${identity.meetingReferenceId || report.reportId}`,

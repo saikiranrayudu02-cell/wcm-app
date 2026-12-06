@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { normalizePhoneNumber } from "@/lib/omnidimension";
+import { resolveAuthoritativeGeography } from "@/lib/geographic";
+import { buildZonePartMap, resolveAuthoritativeCoordinator } from "@/lib/meeting-workflow";
 
 export const dynamic = "force-dynamic";
 
@@ -34,11 +36,10 @@ export async function GET(request: Request) {
 
     const whereClause: any = {
       status: "COMPLETED",
-      ...(filterState ? { state: filterState } : {}),
-      ...(filterZone ? { zone: filterZone } : {}),
       ...(filterDistrict ? { district: filterDistrict } : {}),
-      ...(filterPart ? { part: filterPart } : {}),
     };
+
+    const zonePartMap = await buildZonePartMap();
 
     // Query all Completed/Approved Verification Sheets
     const verificationSheets: any[] = await (prisma as any).verificationSheet.findMany({
@@ -53,8 +54,23 @@ export async function GET(request: Request) {
                 referenceId: true,
                 meetingDate: true,
                 organizerName: true,
+                state: true,
+                district: true,
+                villagePlace: true,
                 status: true,
                 remarks: true,
+                currentAssignee: {
+                  select: {
+                    id: true,
+                    username: true,
+                    name: true,
+                    role: true,
+                    state: true,
+                    zone: true,
+                    part: true,
+                    zoneId: true,
+                  },
+                },
               },
             },
             leader: {
@@ -103,6 +119,14 @@ export async function GET(request: Request) {
       const isEligibleForCall = 
         Boolean(sheet.contactNumber && phoneValidation.isValid && !isCurrentlyCalling && !isCallLocked);
 
+      const coordinator = resolveAuthoritativeCoordinator(sheet.meetingReport);
+      const geography = resolveAuthoritativeGeography({
+        meeting: sheet.meetingReport?.meetingAssignment,
+        leader: coordinator,
+        sheet,
+        zonePartMap,
+      });
+
       return {
         id: sheet.id,
         meetingId: sheet.meetingReport?.meetingAssignment?.id || null,
@@ -111,13 +135,17 @@ export async function GET(request: Request) {
         reportId: sheet.meetingReport.reportId,
         reportTitle: sheet.meetingReport.title,
         status: sheet.status,
+        coordinatorName: coordinator.name,
         convenerName: sheet.convenerName,
         churchMinistryName: sheet.churchMinistryName,
-        stateDistrictCity: sheet.stateDistrictCity,
-        state: sheet.state || sheet.meetingReport?.leader?.state || "Location Not Assigned",
-        zone: sheet.zone || sheet.meetingReport?.leader?.zone || "General Zone",
-        district: sheet.district || "General District",
-        part: sheet.part || sheet.meetingReport?.leader?.part || "General Unit",
+        stateDistrictCity: geography.fullLocationLabel,
+        state: geography.state,
+        zone: geography.zone || "General Zone",
+        district: geography.district || "General District",
+        part: geography.part || "",
+        village: geography.village || "",
+        areaLabel: geography.areaLabel,
+        geography,
         isCallLocked,
         callLockedReason: sheet.callLockedReason || null,
         callAnsweredAt: sheet.callAnsweredAt || null,
@@ -155,15 +183,28 @@ export async function GET(request: Request) {
       };
     });
 
-    // Apply in-memory search and status filters
+    // Apply in-memory geographic, search and status filters
     let filtered = records;
+
+    if (filterState) {
+      filtered = filtered.filter((r) => r.state.toLowerCase() === filterState.toLowerCase());
+    }
+    if (filterZone) {
+      filtered = filtered.filter((r) => r.zone.toLowerCase() === filterZone.toLowerCase());
+    }
+    if (filterPart) {
+      filtered = filtered.filter((r) => (r.part || "").toLowerCase() === filterPart.toLowerCase());
+    }
 
     if (search) {
       filtered = filtered.filter((r) =>
+        (r.meetingReferenceId || "").toLowerCase().includes(search) ||
+        r.coordinatorName.toLowerCase().includes(search) ||
         r.convenerName.toLowerCase().includes(search) ||
         r.churchMinistryName.toLowerCase().includes(search) ||
         r.stateDistrictCity.toLowerCase().includes(search) ||
         r.state.toLowerCase().includes(search) ||
+        r.zone.toLowerCase().includes(search) ||
         r.district.toLowerCase().includes(search) ||
         r.contactNumber.includes(search) ||
         r.reportId.toLowerCase().includes(search)

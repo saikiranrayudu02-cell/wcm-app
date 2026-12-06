@@ -125,8 +125,9 @@ export function canUserAccessReport(
     }
     return Boolean(
       user.zone &&
-        (report.leader?.zone === user.zone ||
-          report.verificationSheet?.zone === user.zone)
+        (report.leader?.zone
+          ? report.leader.zone === user.zone
+          : report.verificationSheet?.zone === user.zone)
     );
   }
 

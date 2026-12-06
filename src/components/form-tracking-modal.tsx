@@ -144,20 +144,21 @@ export function FormTrackingModal({
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
-                {report?.reportId || "..."}
+                {report?.meetingReferenceId || report?.identity?.meetingReferenceId || report?.reportId || "..."}
               </span>
               <h3 className="text-base font-black text-foreground uppercase tracking-wider">
-                {report?.title || `Outreach Meeting ${report?.reportId}`}
+                {report?.title || `Outreach Meeting ${report?.meetingReferenceId || report?.reportId}`}
               </h3>
               <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-400 border border-blue-500/20">
                 Status: {report?.status?.replace(/_/g, " ")} (v{report?.version || 1})
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
-              Coordinator: <strong className="text-foreground">{report?.leader?.name || report?.leader?.username || report?.coordinatorName || "Coordinator"}</strong>
-              {report?.leader?.zone && ` • Zone: ${report?.leader?.zone}`}
-              {report?.leader?.state && ` • State: ${report?.leader?.state}`}
-              {report?.verification?.district && ` • District: ${report?.verification?.district}`}
+              Coordinator: <strong className="text-foreground">{report?.coordinatorName || report?.leader?.name || report?.leader?.username || "Coordinator"}</strong>
+              {(report?.geography?.areaLabel || report?.areaLabel || report?.leader?.zone) && ` • Area: ${report?.geography?.areaLabel || report?.areaLabel || report?.leader?.zone}`}
+              {(report?.geography?.state || report?.state || report?.leader?.state) && ` • State: ${report?.geography?.state || report?.state || report?.leader?.state}`}
+              {(report?.geography?.district || report?.district || report?.verification?.district) && ` • District: ${report?.geography?.district || report?.district || report?.verification?.district}`}
+              {(report?.geography?.village || report?.village || report?.meetingAssignment?.villagePlace) && ` • Village: ${report?.geography?.village || report?.village || report?.meetingAssignment?.villagePlace}`}
             </p>
           </div>
           <button

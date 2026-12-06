@@ -669,7 +669,7 @@ export default function FindPeoplePage() {
                               >
                                 <div>
                                   <span className="font-bold text-slate-800 dark:text-white block">
-                                    {r.reportId}
+                                    {(r as any).meetingReferenceId || (r as any).meetingAssignment?.referenceId || r.reportId}
                                   </span>
                                   <span className="text-[11px] text-slate-400">
                                     {r.attendanceRecord?.location || "Outreach Meeting"} • {r.attendanceRecord?.membersAttended || 0} attendees

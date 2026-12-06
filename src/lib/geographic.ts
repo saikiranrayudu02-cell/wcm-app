@@ -5,6 +5,16 @@ export interface GeographicOrigin {
   part: string;
 }
 
+export interface ResolvedHierarchyGeography {
+  state: string;
+  part: string | null;
+  zone: string | null;
+  district: string | null;
+  village: string | null;
+  areaLabel: string;
+  fullLocationLabel: string;
+}
+
 const STATE_MAPPINGS: Record<string, { canonical: string; zone: string }> = {
   ap: { canonical: "Andhra Pradesh", zone: "South" },
   andhra: { canonical: "Andhra Pradesh", zone: "South" },
@@ -85,7 +95,10 @@ export function parseGeographicLocation(
     const sKey = tokens[0].toLowerCase();
     if (STATE_MAPPINGS[sKey]) {
       state = STATE_MAPPINGS[sKey].canonical;
-      zone = STATE_MAPPINGS[sKey].zone;
+      // Only use macro-region fallback if leader has no organizational zone
+      if (!leader?.zone) {
+        zone = STATE_MAPPINGS[sKey].zone;
+      }
     } else {
       state = tokens[0].charAt(0).toUpperCase() + tokens[0].slice(1);
     }
@@ -96,27 +109,26 @@ export function parseGeographicLocation(
     district = DISTRICT_MAPPINGS[dKey] || (tokens[1].charAt(0).toUpperCase() + tokens[1].slice(1));
   }
 
-  if (tokens.length >= 3) {
-    const pKey = tokens[2].toLowerCase();
-    part = PART_MAPPINGS[pKey] || (tokens[2].charAt(0).toUpperCase() + tokens[2].slice(1));
-  }
-
   // Fallbacks to user leader geographical assignment
   if (!state && leader?.state && leader.state !== "National Headquarters") {
     const sKey = leader.state.toLowerCase();
     if (STATE_MAPPINGS[sKey]) {
       state = STATE_MAPPINGS[sKey].canonical;
-      zone = STATE_MAPPINGS[sKey].zone;
+      if (!leader?.zone) {
+        zone = STATE_MAPPINGS[sKey].zone;
+      }
     } else {
       state = leader.state;
     }
   }
 
-  if (!zone) {
-    zone = leader?.zone || "South";
+  if (leader?.zone && leader.zone !== "Central" && leader.zone !== "General Zone") {
+    zone = leader.zone;
+  } else if (!zone) {
+    zone = leader?.zone || "";
   }
 
-  if (!part && leader?.part) {
+  if (leader?.part && leader.part !== "HQ" && leader.part !== "General Unit" && leader.part.toLowerCase() !== district.toLowerCase()) {
     part = leader.part;
   }
 
@@ -124,7 +136,141 @@ export function parseGeographicLocation(
     state: state || (leader?.state && leader.state !== "National Headquarters" ? leader.state : "Location Not Assigned"),
     zone: zone || "General Zone",
     district: district || "General District",
-    part: part || "General Unit",
+    part: part || "",
+  };
+}
+
+const GENERIC_GEO_VALUES = new Set([
+  "",
+  "general unit",
+  "general zone",
+  "general district",
+  "location not assigned",
+  "national headquarters",
+  "central",
+  "hq",
+  "n/a",
+]);
+
+function cleanGeoVal(val?: string | null): string | null {
+  const trimmed = (val || "").trim();
+  if (!trimmed || GENERIC_GEO_VALUES.has(trimmed.toLowerCase())) return null;
+  return trimmed;
+}
+
+const MACRO_REGION_FALLBACKS = new Set(["south", "north", "east", "west"]);
+
+export function resolveAuthoritativeGeography(params: {
+  meeting?: {
+    state?: string | null;
+    district?: string | null;
+    villagePlace?: string | null;
+  } | null;
+  leader?: {
+    state?: string | null;
+    zone?: string | null;
+    part?: string | null;
+    stateId?: string | null;
+    zoneId?: string | null;
+    zoneRel?: { id?: string; name?: string | null } | null;
+    districtRel?: { id?: string; name?: string | null; zone?: { id?: string; name?: string | null } | null } | null;
+  } | null;
+  sheet?: {
+    state?: string | null;
+    zone?: string | null;
+    district?: string | null;
+    part?: string | null;
+    stateDistrictCity?: string | null;
+  } | null;
+  zonePartMap?: Map<string, string> | Record<string, string> | null;
+}): ResolvedHierarchyGeography {
+  const { meeting, leader, sheet, zonePartMap } = params;
+
+  const rawState = cleanGeoVal(meeting?.state) || cleanGeoVal(leader?.state) || cleanGeoVal(sheet?.state);
+  const stateKey = rawState?.toLowerCase() || "";
+  const state = (stateKey && STATE_MAPPINGS[stateKey]?.canonical) || rawState || "Location Not Assigned";
+
+  const rawDistrict =
+    cleanGeoVal(meeting?.district) ||
+    cleanGeoVal(leader?.districtRel?.name) ||
+    cleanGeoVal(sheet?.district) ||
+    null;
+
+  // Village comes from Meeting.villagePlace or 3rd token of stateDistrictCity
+  let village = cleanGeoVal(meeting?.villagePlace);
+  if (!village && sheet?.stateDistrictCity) {
+    const tokens = sheet.stateDistrictCity.split(/[\/,]/).map((t) => t.trim()).filter(Boolean);
+    if (tokens.length >= 3) {
+      const candidate = cleanGeoVal(tokens[2]);
+      if (candidate && candidate.toLowerCase() !== rawDistrict?.toLowerCase() && candidate.toLowerCase() !== state.toLowerCase()) {
+        village = candidate;
+      }
+    }
+  }
+
+  // Zone comes from authoritative leader assignment or district hierarchy; avoid macro-region overwrite when an org zone exists
+  const leaderZone = cleanGeoVal(leader?.zoneRel?.name) || cleanGeoVal(leader?.zone) || cleanGeoVal(leader?.districtRel?.zone?.name);
+  const sheetZone = cleanGeoVal(sheet?.zone);
+  const zone =
+    leaderZone ||
+    (sheetZone && !MACRO_REGION_FALLBACKS.has(sheetZone.toLowerCase()) ? sheetZone : null) ||
+    sheetZone ||
+    null;
+
+  // Part / Region lookup from zonePartMap or non-village/non-district leader.part / sheet.part
+  const lookupPartFromMap = (key?: string | null): string | null => {
+    if (!key || !zonePartMap) return null;
+    const raw = zonePartMap instanceof Map ? zonePartMap.get(key) : zonePartMap[key];
+    return cleanGeoVal(raw);
+  };
+
+  const isInvalidPart = (candidate: string | null): boolean => {
+    if (!candidate) return true;
+    const lower = candidate.toLowerCase();
+    if (rawDistrict && lower === rawDistrict.toLowerCase()) return true;
+    if (village && lower === village.toLowerCase()) return true;
+    if (state && lower === state.toLowerCase()) return true;
+    if (STATE_MAPPINGS[lower]) return true;
+    return false;
+  };
+
+  const leaderPartCandidate = cleanGeoVal(leader?.part);
+  const sheetPartCandidate = cleanGeoVal(sheet?.part);
+
+  let part: string | null = null;
+  if (!isInvalidPart(leaderPartCandidate)) {
+    part = leaderPartCandidate;
+  } else {
+    const mappedByZoneId = lookupPartFromMap(leader?.zoneId || leader?.zoneRel?.id || leader?.districtRel?.zone?.id);
+    const mappedByStateAndZone =
+      lookupPartFromMap(leader?.stateId && zone ? `${leader.stateId}::${zone.toLowerCase()}` : null) ||
+      lookupPartFromMap(state && zone ? `${state.toLowerCase()}::${zone.toLowerCase()}` : null);
+    if (!isInvalidPart(mappedByZoneId)) {
+      part = mappedByZoneId;
+    } else if (!isInvalidPart(mappedByStateAndZone)) {
+      part = mappedByStateAndZone;
+    } else if (!isInvalidPart(sheetPartCandidate)) {
+      part = sheetPartCandidate;
+    }
+  }
+
+  const areaLabel =
+    part && zone && part.toLowerCase() !== zone.toLowerCase()
+      ? `${part} — ${zone}`
+      : zone || part || "General Zone";
+
+  const fullLocationLabel = [state !== "Location Not Assigned" ? state : null, rawDistrict, village]
+    .filter(Boolean)
+    .join(", ") || cleanGeoVal(sheet?.stateDistrictCity) || "N/A";
+
+  return {
+    state,
+    part,
+    zone,
+    district: rawDistrict,
+    village,
+    areaLabel,
+    fullLocationLabel,
   };
 }
 

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { parseAuthoritativeDateIST } from "@/lib/date-ist";
+import { resolveAuthoritativeGeography } from "@/lib/geographic";
+import { buildZonePartMap, resolveAuthoritativeCoordinator } from "@/lib/meeting-workflow";
 
 export const dynamic = "force-dynamic";
 
@@ -93,16 +95,20 @@ export async function GET(request: Request) {
       // Admin sees all reports across all regions
     }
 
+    const zonePartMap = await buildZonePartMap();
+
     const dbReports = await prisma.meetingReport.findMany({
       where: whereClause,
       include: {
         leader: {
           select: {
+            id: true,
             username: true,
             role: true,
             state: true,
             part: true,
             zone: true,
+            zoneId: true,
             name: true,
           },
         },
@@ -114,6 +120,22 @@ export async function GET(request: Request) {
             id: true,
             referenceId: true,
             meetingDate: true,
+            state: true,
+            district: true,
+            villagePlace: true,
+            organizerName: true,
+            currentAssignee: {
+              select: {
+                id: true,
+                username: true,
+                name: true,
+                role: true,
+                state: true,
+                part: true,
+                zone: true,
+                zoneId: true,
+              },
+            },
           },
         },
       },
@@ -141,7 +163,14 @@ export async function GET(request: Request) {
       const pastors = Number(r.attendanceRecord?.pastorsAttended) || 0;
       const totalAttended = members + pastors;
       const followers = Number(r.afterMeetingReport?.followingWcmMembersCount) || 0;
-      const location = r.attendanceRecord?.location || r.verificationSheet?.stateDistrictCity || "Venue Not Specified";
+      const coordinator = resolveAuthoritativeCoordinator(r);
+      const geography = resolveAuthoritativeGeography({
+        meeting: r.meetingAssignment,
+        leader: coordinator,
+        sheet: r.verificationSheet,
+        zonePartMap,
+      });
+      const location = r.attendanceRecord?.location || geography.fullLocationLabel;
       const churchName = r.verificationSheet?.churchMinistryName || r.title || `Outreach Meeting ${r.meetingAssignment?.referenceId || r.reportId}`;
 
       return {
@@ -151,7 +180,7 @@ export async function GET(request: Request) {
         meetingReferenceId: r.meetingAssignment?.referenceId || null,
         title: r.title || churchName,
         churchMinistryName: r.verificationSheet?.churchMinistryName || "N/A",
-        convenerName: r.verificationSheet?.convenerName || "N/A",
+        convenerName: r.verificationSheet?.convenerName || r.meetingAssignment?.organizerName || "N/A",
         contactNumber: r.verificationSheet?.contactNumber || "N/A",
         meetingDates: r.verificationSheet?.meetingDates || "N/A",
         numberOfDays: r.verificationSheet?.numberOfDays || 1,
@@ -159,8 +188,15 @@ export async function GET(request: Request) {
         year: istYear,
         month: istMonth,
         location,
+        state: geography.state,
+        part: geography.part || "",
+        zone: geography.zone || "",
+        district: geography.district || "",
+        village: geography.village || "",
+        areaLabel: geography.areaLabel,
         fieldExecuter: r.attendanceRecord?.fieldExecuter || "N/A",
-        coordinator: r.attendanceRecord?.coordinator || r.leader?.name || r.leader?.username || "N/A",
+        coordinator: coordinator.name,
+        coordinatorName: coordinator.name,
         membersAttended: members,
         pastorsAttended: pastors,
         totalAttended,

@@ -43,6 +43,52 @@ export function buildCanonicalIdentity(report: any): CanonicalMeetingIdentity {
   };
 }
 
+export function resolveAuthoritativeCoordinator(report: any) {
+  const assignee =
+    report?.meetingAssignment?.currentAssignee?.role === "COORDINATOR"
+      ? report.meetingAssignment.currentAssignee
+      : null;
+  const owner = assignee || report?.leader || null;
+  return {
+    id: owner?.id || report?.leaderId || null,
+    name: owner?.name || owner?.username || "Coordinator",
+    username: owner?.username || null,
+    role: owner?.role || "COORDINATOR",
+    state: owner?.state || null,
+    zone: owner?.zone || null,
+    part: owner?.part || null,
+    stateId: owner?.stateId || null,
+    zoneId: owner?.zoneId || null,
+    districtId: owner?.districtId || null,
+  };
+}
+
+export async function buildZonePartMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  try {
+    const zoneLeaders = await (prisma as any).user.findMany({
+      where: { role: "ZONE_LEADER", isActive: true },
+      select: { state: true, stateId: true, zone: true, zoneId: true, part: true },
+    });
+    for (const zl of zoneLeaders) {
+      const partVal = (zl.part || "").trim();
+      if (!partVal || ["general unit", "hq", "n/a"].includes(partVal.toLowerCase())) continue;
+      if (zl.zoneId) map.set(zl.zoneId, partVal);
+      if (zl.zone) {
+        if (zl.stateId) {
+          map.set(`${zl.stateId}::${zl.zone.toLowerCase()}`, partVal);
+        }
+        if (zl.state) {
+          map.set(`${zl.state.toLowerCase()}::${zl.zone.toLowerCase()}`, partVal);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+  return map;
+}
+
 export async function resolveMeetingReport(identifier: string) {
   if (!identifier || typeof identifier !== "string") return null;
   const trimmed = identifier.trim();
@@ -60,6 +106,7 @@ export async function resolveMeetingReport(identifier: string) {
         zone: true,
         stateId: true,
         zoneId: true,
+        districtId: true,
         parentZonalLeaderId: true,
       },
     },
@@ -72,7 +119,18 @@ export async function resolveMeetingReport(identifier: string) {
           select: { id: true, name: true, username: true, role: true },
         },
         currentAssignee: {
-          select: { id: true, name: true, username: true, role: true },
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            role: true,
+            state: true,
+            part: true,
+            zone: true,
+            stateId: true,
+            zoneId: true,
+            districtId: true,
+          },
         },
       },
     },
@@ -432,7 +490,7 @@ export async function saveVerificationForm(params: {
       state: geo?.state || report.meetingAssignment?.state || null,
       zone: geo?.zone || null,
       district: geo?.district || report.meetingAssignment?.district || null,
-      part: geo?.part || report.meetingAssignment?.villagePlace || null,
+      part: geo?.part || null,
       meetingSession: vData.meetingSession || report.meetingAssignment?.meetingSession || "Morning",
       travelMode: vData.travelMode || report.meetingAssignment?.travelMode || "Car",
       travelOtherDetails: vData.travelOtherDetails || null,
