@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useTheme } from "next-themes";
 import { Menu, Bell, Sun, Moon } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { useUIStore } from "@/store/ui-store";
@@ -47,8 +48,6 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const {
-    theme,
-    setTheme,
     language,
     setLanguage,
     user,
@@ -56,6 +55,10 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
     sidebarOpen,
     toggleSidebar,
   } = useUIStore();
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const theme: "light" | "dark" = mounted && resolvedTheme === "dark" ? "dark" : "light";
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
   const { isStandalone, installApp } = usePwa();
 

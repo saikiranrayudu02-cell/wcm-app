@@ -52,6 +52,8 @@ function AdminMeetingsContent() {
   const [prevPersons, setPrevPersons] = useState<any[]>([]);
   const [selectedLeaderId, setSelectedLeaderId] = useState("");
   const [assignmentRemarks, setAssignmentRemarks] = useState("");
+  const [attachments, setAttachments] = useState<any[]>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [submittingAssignment, setSubmittingAssignment] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
@@ -228,6 +230,36 @@ function AdminMeetingsContent() {
     }
   };
 
+  const handleAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    if (attachments.length + files.length > 5) {
+      toast.error("Maximum 5 attachments allowed per meeting.");
+      return;
+    }
+    setUploadingAttachment(true);
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("category", "MEETING_ATTACHMENT");
+        fd.append("recordId", "draft");
+        const res = await fetch("/api/media/upload", { method: "POST", body: fd });
+        const json = await res.json();
+        if (!res.ok || !json.media) {
+          toast.error(json.error || `Failed to upload ${file.name}`);
+        } else {
+          setAttachments((prev) => [...prev, json.media]);
+        }
+      }
+    } catch {
+      toast.error("Network error uploading attachment");
+    } finally {
+      setUploadingAttachment(false);
+      e.target.value = "";
+    }
+  };
+
   const handleCreateAndAssignMeeting = async () => {
     if (!meetingDate || !organizerName.trim() || !selectedState || !selectedDistrict || (!holdIfOccupied && !selectedLeaderId)) {
       toast.error("Please fill in all required meeting fields and select an eligible leader.");
@@ -251,6 +283,7 @@ function AdminMeetingsContent() {
           leaderId: selectedLeaderId || eligibleLeaders[0]?.id,
           remarks: assignmentRemarks.trim() || undefined,
           holdIfOccupied,
+          attachments,
         }),
       });
 
@@ -269,6 +302,7 @@ function AdminMeetingsContent() {
         setSelectedDistrict("");
         setSelectedLeaderId("");
         setAssignmentRemarks("");
+        setAttachments([]);
         setShowConfirmModal(false);
         // Refresh list
         fetchMeetings();
@@ -573,6 +607,45 @@ function AdminMeetingsContent() {
                   placeholder="e.g. High priority meeting. Please coordinate dates and venue urgently."
                   className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
                 />
+              </div>
+
+              {/* Optional Admin Attachments */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  Attach Documents (Optional, max 5)
+                </label>
+                <input
+                  type="file"
+                  multiple
+                  disabled={uploadingAttachment || attachments.length >= 5}
+                  accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp"
+                  onChange={handleAttachmentUpload}
+                  className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer"
+                />
+                {uploadingAttachment && (
+                  <p className="text-[11px] text-indigo-500">Uploading document...</p>
+                )}
+                {attachments.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {attachments.map((att, idx) => (
+                      <span
+                        key={att.storagePath || idx}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-200"
+                      >
+                        <span className="truncate max-w-36">{att.fileName}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAttachments((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="text-red-500 font-bold cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Selection Summary Pill */}
@@ -1005,48 +1078,48 @@ function AdminMeetingsContent() {
 
         {/* Confirmation Modal before Final Assignment */}
         {showConfirmModal && selectedLeader && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
-            <div className="relative w-full max-w-md bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 shadow-2xl text-white space-y-4 text-left animate-sheetSlideUp sm:animate-modal">
-              <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-700 mx-auto -mt-1 mb-2" />
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 className="text-sm font-black uppercase tracking-wider text-white">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+            <div className="relative w-full max-w-md bg-card border-t sm:border border-border rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 shadow-2xl text-foreground space-y-4 text-left animate-sheetSlideUp sm:animate-modal">
+              <div className="sm:hidden h-1.5 w-11 rounded-full bg-border mx-auto -mt-1 mb-2" />
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <h3 className="text-sm font-black uppercase tracking-wider text-foreground">
                   Confirm Meeting Assignment
                 </h3>
                 <button
                   onClick={() => setShowConfirmModal(false)}
-                  className="rounded-lg p-1 text-slate-400 hover:text-white"
+                  className="rounded-lg p-1 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <div className="space-y-2 text-xs bg-slate-800/50 p-4 rounded-2xl border border-slate-700/60">
+              <div className="space-y-2 text-xs bg-muted/50 p-4 rounded-2xl border border-border">
                 <div className="flex justify-between">
-                  <span className="text-slate-400 font-semibold">Meeting Date:</span>
-                  <span className="font-bold text-white">{meetingDate}</span>
+                  <span className="text-muted-foreground font-semibold">Meeting Date:</span>
+                  <span className="font-bold text-foreground">{meetingDate}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400 font-semibold">Organizer (Name):</span>
-                  <span className="font-bold text-white">{organizerName}</span>
+                  <span className="text-muted-foreground font-semibold">Organizer (Name):</span>
+                  <span className="font-bold text-foreground">{organizerName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400 font-semibold">Territory:</span>
-                  <span className="font-bold text-white">{selectedDistrict}, {selectedState}</span>
+                  <span className="text-muted-foreground font-semibold">Territory:</span>
+                  <span className="font-bold text-foreground">{selectedDistrict}, {selectedState}</span>
                 </div>
-                <div className="flex justify-between pt-2 border-t border-slate-700">
-                  <span className="text-indigo-300 font-bold">Assignee:</span>
-                  <span className="font-black text-indigo-400">{selectedLeader.name} ({formatRoleName(selectedLeader.role)})</span>
+                <div className="flex justify-between pt-2 border-t border-border">
+                  <span className="text-primary font-bold">Assignee:</span>
+                  <span className="font-black text-primary">{selectedLeader.name} ({formatRoleName(selectedLeader.role)})</span>
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
                 The meeting and assignment records will be created atomically. The assigned leader will be notified immediately and will decide whether to handle it personally or forward to a local coordinator.
               </p>
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   onClick={() => setShowConfirmModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white uppercase tracking-wider"
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground uppercase tracking-wider cursor-pointer"
                 >
                   Cancel
                 </button>

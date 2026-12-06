@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -12,19 +11,15 @@ export async function GET(
   try {
     const { id: meetingId } = await params;
 
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const { role, id: userId, state: userState } = authRes.user;
 
-    const { role, id: userId, state: userState, zone: userZone } = session.user as any;
-
-    // Fetch meeting details with assignment history
-    const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
+    const meeting = await (prisma as any).meeting.findFirst({
+      where: {
+        OR: [{ id: meetingId }, { referenceId: meetingId }],
+      },
       include: {
         createdBy: {
           select: { id: true, name: true, username: true, role: true, email: true },
@@ -34,6 +29,12 @@ export async function GET(
         },
         originalLeader: {
           select: { id: true, name: true, username: true, role: true, phoneNumber: true, email: true },
+        },
+        attachments: {
+          orderBy: { createdAt: "asc" },
+        },
+        meetingBooking: {
+          select: { id: true, status: true, meetingDateStr: true, meetingSession: true },
         },
         meetingReport: {
           include: {
@@ -97,7 +98,11 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(meeting);
+    return NextResponse.json({
+      ...meeting,
+      meetingId: meeting.id,
+      meetingReferenceId: meeting.referenceId,
+    });
   } catch (error: any) {
     console.error("GET /api/meetings/[id] error:", error);
     return NextResponse.json(

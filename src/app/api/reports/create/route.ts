@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
-import { formatDateIST } from "@/lib/date-ist";
+import { initializeMeetingWorkflow, WorkflowError } from "@/lib/meeting-workflow";
 
 export async function POST(request: Request) {
   try {
-    const authRes = await requireActiveSession(["COORDINATOR", "LEADER", "ADMIN"]);
+    const authRes = await requireActiveSession(["COORDINATOR"]);
     if (!authRes.ok) return authRes.response;
-    const user = authRes.user;
 
     let body: any = {};
     try {
@@ -16,9 +14,7 @@ export async function POST(request: Request) {
       body = {};
     }
 
-    const { title, meetingId, parentMeetingId } = body;
-    const targetMeetingId = parentMeetingId || meetingId;
-
+    const targetMeetingId = body.parentMeetingId || body.meetingId;
     if (!targetMeetingId || typeof targetMeetingId !== "string") {
       return NextResponse.json(
         {
@@ -29,111 +25,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const parentMeeting = await prisma.meeting.findUnique({
-      where: { id: targetMeetingId },
-      include: { meetingReport: true },
-    });
-
-    if (!parentMeeting) {
-      return NextResponse.json(
-        { error: "Parent Meeting not found." },
-        { status: 404 }
-      );
-    }
-
-    if (user.role !== "ADMIN" && parentMeeting.currentAssigneeId !== user.id) {
-      return NextResponse.json(
-        {
-          error:
-            "Forbidden: You can only start a report for a Meeting assigned to you.",
-        },
-        { status: 403 }
-      );
-    }
-
-    if (parentMeeting.meetingReportId && parentMeeting.meetingReport) {
-      return NextResponse.json({
-        message: "Meeting Report already exists for this Meeting",
-        id: parentMeeting.meetingReport.id,
-        reportId: parentMeeting.meetingReport.reportId,
-        title: parentMeeting.meetingReport.title,
-      });
-    }
-
-    const year = new Date().getFullYear();
-    const count = await prisma.meetingReport.count();
-    const reportId = `MR-${year}-${String(count + 1).padStart(5, "0")}`;
-
-    const report = await prisma.$transaction(async (tx) => {
-      const createdReport = await tx.meetingReport.create({
-        data: {
-          reportId,
-          title:
-            title?.trim() ||
-            `Outreach: ${parentMeeting.organizerName} (${parentMeeting.district})`,
-          leaderId: parentMeeting.currentAssigneeId || user.id,
-          status: "DRAFT",
-          version: 1,
-        },
-      });
-
-      await tx.verificationSheet.create({
-        data: {
-          meetingReportId: createdReport.id,
-          status: "PENDING",
-          convenerName: parentMeeting.organizerName,
-          churchMinistryName: "",
-          stateDistrictCity: `${parentMeeting.state}, ${parentMeeting.district}`,
-          state: parentMeeting.state,
-          district: parentMeeting.district,
-          contactNumber: "",
-          meetingDates: formatDateIST(parentMeeting.meetingDate),
-          numberOfDays: 1,
-          expectedAttendance: 0,
-          yearsOfMinistry: 0,
-          churchMembers: 0,
-          workersLeaders: 0,
-          knowAboutWcm: "Admin Assignment",
-          readWcmBooks: false,
-          attendedProphetMeeting: false,
-          meetingHallStage: "",
-          soundSystem: "",
-          accommodationTeam: "",
-          volunteerSupport: "",
-        },
-      });
-
-      await tx.meeting.update({
-        where: { id: parentMeeting.id },
-        data: {
-          meetingReportId: createdReport.id,
-          status:
-            parentMeeting.status === "FORWARDED_TO_COORDINATOR"
-              ? "IN_PROGRESS"
-              : parentMeeting.status,
-        },
-      });
-
-      await tx.reportAuditLog.create({
-        data: {
-          meetingReportId: createdReport.id,
-          actorId: user.id,
-          action: "MEETING_CREATED",
-          details: `Meeting Report ${reportId} linked to Admin Meeting ${parentMeeting.id} by ${user.username}`,
-          formType: "MEETING",
-        },
-      });
-
-      return createdReport;
+    const result = await initializeMeetingWorkflow({
+      meetingId: targetMeetingId,
+      user: authRes.user,
     });
 
     return NextResponse.json({
-      message: "Meeting Report Created Successfully",
-      id: report.id,
-      reportId: report.reportId,
-      title: report.title,
+      message: result.alreadyInitialized
+        ? "Meeting Report already exists for this Meeting"
+        : "Meeting Report Created Successfully",
+      id: result.meetingReportId,
+      meetingId: result.meetingId,
+      meetingReferenceId: result.meetingReferenceId,
+      meetingReportId: result.meetingReportId,
+      reportId: result.reportId,
     });
-  } catch (err) {
+  } catch (err: any) {
+    if (err instanceof WorkflowError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     console.error("POST /api/reports/create error:", err);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }

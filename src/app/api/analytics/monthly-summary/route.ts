@@ -1,17 +1,22 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { parseAuthoritativeDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
 function getMeetingDate(r: any): Date {
+  if (r.meetingAssignment?.meetingDate) {
+    const parsed = parseAuthoritativeDateIST(r.meetingAssignment.meetingDate);
+    if (parsed) return parsed.date;
+  }
   if (r.attendanceRecord?.date) {
-    const d = new Date(r.attendanceRecord.date);
-    if (!isNaN(d.getTime())) return d;
+    const parsed = parseAuthoritativeDateIST(r.attendanceRecord.date);
+    if (parsed) return parsed.date;
   }
   if (r.afterMeetingReport?.submissionDate) {
-    const d = new Date(r.afterMeetingReport.submissionDate);
-    if (!isNaN(d.getTime())) return d;
+    const parsed = parseAuthoritativeDateIST(r.afterMeetingReport.submissionDate);
+    if (parsed) return parsed.date;
   }
   if (r.submittedAt) {
     const d = new Date(r.submittedAt);
@@ -104,25 +109,46 @@ export async function GET(request: Request) {
         verificationSheet: true,
         attendanceRecord: true,
         afterMeetingReport: true,
+        meetingAssignment: {
+          select: {
+            id: true,
+            referenceId: true,
+            meetingDate: true,
+          },
+        },
       },
       orderBy: {
         createdAt: "desc",
       },
     });
 
-    // 2. Map and extract unified metrics from Attendance & After Meeting forms
-    const mappedReports = dbReports.map((r) => {
+    // 2. Deduplicate by official parent Meeting identity and extract metrics
+    const seenMeetingKeys = new Set<string>();
+    const uniqueReports = dbReports.filter((r: any) => {
+      const key = r.meetingAssignment?.id || r.id;
+      if (seenMeetingKeys.has(key)) return false;
+      seenMeetingKeys.add(key);
+      return true;
+    });
+
+    const mappedReports = uniqueReports.map((r: any) => {
       const meetingDate = getMeetingDate(r);
+      const istParsed = parseAuthoritativeDateIST(meetingDate);
+      const [istYear, istMonth] = istParsed
+        ? istParsed.dateStr.split("-").map(Number)
+        : [meetingDate.getFullYear(), meetingDate.getMonth() + 1];
       const members = Number(r.attendanceRecord?.membersAttended) || 0;
       const pastors = Number(r.attendanceRecord?.pastorsAttended) || 0;
       const totalAttended = members + pastors;
       const followers = Number(r.afterMeetingReport?.followingWcmMembersCount) || 0;
       const location = r.attendanceRecord?.location || r.verificationSheet?.stateDistrictCity || "Venue Not Specified";
-      const churchName = r.verificationSheet?.churchMinistryName || r.title || `Outreach Meeting ${r.reportId}`;
+      const churchName = r.verificationSheet?.churchMinistryName || r.title || `Outreach Meeting ${r.meetingAssignment?.referenceId || r.reportId}`;
 
       return {
         id: r.id,
         reportId: r.reportId,
+        meetingId: r.meetingAssignment?.id || null,
+        meetingReferenceId: r.meetingAssignment?.referenceId || null,
         title: r.title || churchName,
         churchMinistryName: r.verificationSheet?.churchMinistryName || "N/A",
         convenerName: r.verificationSheet?.convenerName || "N/A",
@@ -130,8 +156,8 @@ export async function GET(request: Request) {
         meetingDates: r.verificationSheet?.meetingDates || "N/A",
         numberOfDays: r.verificationSheet?.numberOfDays || 1,
         date: meetingDate.toISOString(),
-        year: meetingDate.getFullYear(),
-        month: meetingDate.getMonth() + 1,
+        year: istYear,
+        month: istMonth,
         location,
         fieldExecuter: r.attendanceRecord?.fieldExecuter || "N/A",
         coordinator: r.attendanceRecord?.coordinator || r.leader?.name || r.leader?.username || "N/A",

@@ -130,50 +130,59 @@ function readRepoFile(relPath: string): string {
   return fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
 }
 
-test("Coordinator UI removes standalone New Report creation and shows No Assigned Meetings empty state", () => {
+test("Coordinator UI removes standalone New Report creation and delegates to shared MeetingWorkspace", () => {
   const dashboard = readRepoFile("src/app/coordinator/dashboard/page.tsx");
   assert.equal(dashboard.includes("handleCreateReport"), false);
   assert.equal(dashboard.includes("New Report"), false);
 
+  const formEntry = readRepoFile("src/components/forms/CoordinatorFormEntry.tsx");
+  assert.ok(formEntry.includes("No Started Meeting Selected"));
+  assert.ok(formEntry.includes("MeetingWorkspace"));
+
   const verificationPage = readRepoFile("src/app/coordinator/verification/page.tsx");
-  assert.ok(verificationPage.includes("No Assigned Meetings."));
-  assert.ok(verificationPage.includes("meetingId: selectedMeetingId"));
+  assert.ok(verificationPage.includes("CoordinatorFormEntry"));
 
   const attendancePage = readRepoFile("src/app/coordinator/attendance/page.tsx");
-  assert.ok(attendancePage.includes("No Assigned Meetings."));
-  assert.ok(attendancePage.includes("Available after final Admin approval of the Verification Form."));
+  assert.ok(attendancePage.includes("CoordinatorFormEntry"));
 
   const afterMeetingPage = readRepoFile("src/app/coordinator/after-meeting/page.tsx");
-  assert.ok(afterMeetingPage.includes("No Assigned Meetings."));
-  assert.ok(afterMeetingPage.includes("Available after final Admin approval of the Verification Form."));
+  assert.ok(afterMeetingPage.includes("CoordinatorFormEntry"));
 
   const reportWorkspace = readRepoFile("src/app/coordinator/report/[id]/page.tsx");
-  assert.ok(reportWorkspace.includes("Available after final Admin approval of the Verification Form."));
+  assert.ok(reportWorkspace.includes("MeetingWorkspace"));
+
+  const attendanceForm = readRepoFile("src/components/forms/AttendanceForm.tsx");
+  assert.ok(attendanceForm.includes("final Admin approval"));
 });
 
 test("Backend APIs enforce Admin-created parent Meeting, disable self-handle, and lock dependent forms", () => {
+  const workflowService = readRepoFile("src/lib/meeting-workflow.ts");
+  assert.ok(workflowService.includes("initializeMeetingWorkflow"));
+  assert.ok(workflowService.includes("isVerificationFinallyApproved"));
+
   const createRoute = readRepoFile("src/app/api/reports/create/route.ts");
   assert.ok(createRoute.includes("meetingId") && createRoute.includes("parentMeetingId"));
 
   const verificationRoute = readRepoFile("src/app/api/reports/verification/route.ts");
   assert.ok(verificationRoute.includes("Standalone verification reports are not permitted"));
-  assert.ok(verificationRoute.includes("!meeting.meetingAssignment"));
+  assert.ok(verificationRoute.includes("saveVerificationForm"));
 
   const selfHandleRoute = readRepoFile("src/app/api/meetings/[id]/self-handle/route.ts");
   assert.ok(selfHandleRoute.includes("SELF_HANDLE_DISABLED"));
 
   const attendanceRoute = readRepoFile("src/app/api/reports/attendance/route.ts");
-  assert.ok(attendanceRoute.includes('status !== "COMPLETED"'));
+  assert.ok(attendanceRoute.includes("saveAttendanceForm"));
 
   const afterMeetingRoute = readRepoFile("src/app/api/reports/after-meeting/route.ts");
-  assert.ok(afterMeetingRoute.includes('status !== "COMPLETED"'));
+  assert.ok(afterMeetingRoute.includes("saveEvaluationForm"));
 
   const reviewRoute = readRepoFile("src/app/api/reports/[id]/review/route.ts");
   assert.ok(reviewRoute.includes("FORWARDED_TO_ADMIN"));
 
   const startWorkflowRoute = readRepoFile("src/app/api/meetings/[id]/start-workflow/route.ts");
   assert.ok(startWorkflowRoute.includes("requireActiveSession"));
-  assert.ok(startWorkflowRoute.includes("formatDateIST"));
+  assert.ok(startWorkflowRoute.includes("initializeMeetingWorkflow"));
+  assert.ok(workflowService.includes("formatDateIST"));
 });
 
 test("Calendar immediate reservation, hold logic, and dynamic leader discovery contracts hold", () => {

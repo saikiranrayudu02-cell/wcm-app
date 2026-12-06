@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
-const forwardSchema = z.object({
-  coordinatorId: z.string().uuid("Invalid coordinator ID"),
-  remarks: z.string().trim().max(500).optional(),
-});
+const forwardSchema = z
+  .object({
+    targetUserId: z.string().uuid("Invalid target user ID").optional(),
+    coordinatorId: z.string().uuid("Invalid coordinator ID").optional(),
+    remarks: z.string().trim().max(500).optional(),
+  })
+  .refine((d) => Boolean(d.targetUserId || d.coordinatorId), {
+    message: "Target assignee ID is required",
+  });
 
 export async function POST(
   request: Request,
@@ -18,15 +22,11 @@ export async function POST(
   try {
     const { id: meetingId } = await params;
 
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["STATE_LEADER", "ZONE_LEADER", "ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, id: userId, name: userName } = session.user as any;
+    const { role, id: userId, name: userName, state: userState, zone: userZone, stateId: userStateId, zoneId: userZoneId } =
+      authRes.user;
 
     let body: any = {};
     try {
@@ -41,7 +41,8 @@ export async function POST(
       return NextResponse.json({ error: msg }, { status: 400 });
     }
 
-    const { coordinatorId, remarks } = parsed.data;
+    const assigneeId = (parsed.data.targetUserId || parsed.data.coordinatorId)!;
+    const { remarks } = parsed.data;
 
     const meeting = await prisma.meeting.findUnique({
       where: { id: meetingId },
@@ -60,10 +61,12 @@ export async function POST(
     }
 
     if (
-      meeting.status !== "ASSIGNED_TO_LEADER" &&
-      meeting.status !== "ACCEPTED_BY_LEADER" &&
-      meeting.status !== "PENDING_COORDINATOR_SELECTION" &&
-      meeting.status !== "FORWARDED_TO_COORDINATOR"
+      ![
+        "ASSIGNED_TO_LEADER",
+        "ACCEPTED_BY_LEADER",
+        "PENDING_COORDINATOR_SELECTION",
+        "FORWARDED_TO_COORDINATOR",
+      ].includes(meeting.status)
     ) {
       return NextResponse.json(
         { error: `Cannot forward meeting with status "${meeting.status}"` },
@@ -71,73 +74,132 @@ export async function POST(
       );
     }
 
-    // Validate selected coordinator
-    const coordinator = await prisma.user.findUnique({
-      where: { id: coordinatorId },
+    const targetUser = await prisma.user.findUnique({
+      where: { id: assigneeId },
       select: {
         id: true,
         name: true,
         username: true,
         role: true,
+        isActive: true,
         state: true,
+        zone: true,
         part: true,
+        stateId: true,
+        zoneId: true,
+        parentZonalLeaderId: true,
         email: true,
       },
     });
 
-    if (!coordinator) {
-      return NextResponse.json({ error: "Coordinator not found" }, { status: 404 });
+    if (!targetUser) {
+      return NextResponse.json({ error: "Target user not found" }, { status: 404 });
     }
 
-    if ((coordinator as any).role !== "COORDINATOR") {
+    if (!targetUser.isActive) {
       return NextResponse.json(
-        { error: "Target assignee must have the role COORDINATOR" },
+        { error: "Target assignee account is deactivated" },
         { status: 400 }
       );
     }
 
-    // Atomic transaction: Update meeting + Create Assignment History + Send Notification
+    // Enforce hierarchical role & geographic eligibility
+    if (role === "STATE_LEADER") {
+      if (targetUser.role !== "ZONE_LEADER" && targetUser.role !== "COORDINATOR") {
+        return NextResponse.json(
+          { error: "State Leader can only forward to a Zonal Leader or Coordinator" },
+          { status: 400 }
+        );
+      }
+      const sameState =
+        (userStateId && targetUser.stateId === userStateId) ||
+        (userState && targetUser.state?.toLowerCase() === userState.toLowerCase());
+      if (!sameState) {
+        return NextResponse.json(
+          { error: "Forbidden: Target assignee must belong to your State" },
+          { status: 403 }
+        );
+      }
+    } else if (role === "ZONE_LEADER") {
+      if (targetUser.role !== "COORDINATOR") {
+        return NextResponse.json(
+          { error: "Zonal Leader can only forward to a Coordinator" },
+          { status: 400 }
+        );
+      }
+      const sameZone =
+        targetUser.parentZonalLeaderId === userId ||
+        (userZoneId && targetUser.zoneId === userZoneId) ||
+        (userZone && targetUser.zone?.toLowerCase() === userZone.toLowerCase());
+      if (!sameZone) {
+        return NextResponse.json(
+          { error: "Forbidden: Target Coordinator must belong to your Zone" },
+          { status: 403 }
+        );
+      }
+    } else if (role === "ADMIN") {
+      if (
+        targetUser.role !== "STATE_LEADER" &&
+        targetUser.role !== "ZONE_LEADER" &&
+        targetUser.role !== "COORDINATOR"
+      ) {
+        return NextResponse.json(
+          { error: "Target assignee must be a State Leader, Zonal Leader, or Coordinator" },
+          { status: 400 }
+        );
+      }
+    }
+
+    const nextStatus =
+      targetUser.role === "COORDINATOR" ? "FORWARDED_TO_COORDINATOR" : "ASSIGNED_TO_LEADER";
+    const actionName =
+      targetUser.role === "COORDINATOR" ? "FORWARDED_TO_COORDINATOR" : "FORWARDED_TO_LEADER";
+
     const updated = await prisma.$transaction(async (tx: any) => {
       const m = await tx.meeting.update({
         where: { id: meetingId },
         data: {
-          currentAssigneeId: coordinator.id,
-          currentAssigneeRole: "COORDINATOR",
-          status: "FORWARDED_TO_COORDINATOR",
+          currentAssigneeId: targetUser.id,
+          currentAssigneeRole: targetUser.role,
+          status: nextStatus,
         },
       });
 
-      await tx.meetingAssignmentHistory.create({
-        data: {
-          meetingId: m.id,
-          previousAssigneeId: meeting.currentAssigneeId,
-          previousRole: meeting.currentAssigneeRole,
-          newAssigneeId: coordinator.id,
-          newRole: "COORDINATOR",
-          assignedById: userId,
-          assignmentAction: "FORWARDED_TO_COORDINATOR",
-          status: "FORWARDED_TO_COORDINATOR",
-          remarks: remarks || `Forwarded to Coordinator ${coordinator.name} by ${userName}`,
-        },
-      });
-
-      // Notify the coordinator
-      await tx.notification.create({
-        data: {
-          recipientId: coordinator.id,
-          senderId: userId,
-          title: `New Meeting Forwarded: ${meeting.referenceId}`,
-          message: `${userName} has forwarded an outreach meeting organized by "${meeting.organizerName}" in ${meeting.district}, ${meeting.state} to you for local coordination.`,
-        },
-      });
+      await Promise.all([
+        tx.meetingAssignmentHistory.create({
+          data: {
+            meetingId: m.id,
+            previousAssigneeId: meeting.currentAssigneeId,
+            previousRole: meeting.currentAssigneeRole,
+            newAssigneeId: targetUser.id,
+            newRole: targetUser.role,
+            assignedById: userId,
+            assignmentAction: actionName,
+            status: nextStatus,
+            remarks: remarks || `Forwarded to ${targetUser.name} (${targetUser.role}) by ${userName}`,
+          },
+        }),
+        tx.notification.create({
+          data: {
+            recipientId: targetUser.id,
+            senderId: userId,
+            title: `New Meeting Forwarded: ${meeting.referenceId}`,
+            message: `${userName} has forwarded outreach meeting ${meeting.referenceId} (${meeting.organizerName} in ${meeting.district}, ${meeting.state}) to you.`,
+          },
+        }),
+      ]);
 
       return m;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       success: true,
-      message: `Meeting successfully forwarded to ${coordinator.name}`,
-      meeting: updated,
+      message: `Meeting successfully forwarded to ${targetUser.name}`,
+      meeting: {
+        ...updated,
+        meetingId: updated.id,
+        meetingReferenceId: updated.referenceId,
+      },
     });
   } catch (error: any) {
     console.error("POST forward error:", error);

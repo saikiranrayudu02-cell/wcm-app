@@ -1,21 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { isVerificationFinallyApproved } from "@/lib/form-schemas";
+import { buildCanonicalIdentity } from "@/lib/meeting-workflow";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, state: userState, part: userPart, zone: userZone, id: userId } = session.user as any;
+    const { role, state: userState, zone: userZone, id: userId } = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const filterState = searchParams.get("state") || undefined;
@@ -30,10 +26,7 @@ export async function GET(request: Request) {
     } else if (role === "ZONE_LEADER") {
       if (!userZone) return NextResponse.json([]);
       whereClause = {
-        OR: [
-          { leader: { zone: userZone } },
-          { verificationSheet: { zone: userZone } },
-        ],
+        OR: [{ leader: { zone: userZone } }, { verificationSheet: { zone: userZone } }],
         AND: [
           {
             OR: [
@@ -48,10 +41,7 @@ export async function GET(request: Request) {
     } else if (role === "STATE_LEADER") {
       if (!userState) return NextResponse.json([]);
       whereClause = {
-        OR: [
-          { leader: { state: userState } },
-          { verificationSheet: { state: userState } },
-        ],
+        OR: [{ leader: { state: userState } }, { verificationSheet: { state: userState } }],
         AND: [
           {
             OR: [
@@ -76,7 +66,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Apply Hierarchical Geographic Filters if requested
     const effectiveState = role === "STATE_LEADER" ? userState : filterState;
     const effectiveZone = role === "ZONE_LEADER" ? userZone : filterZone;
 
@@ -128,12 +117,39 @@ export async function GET(request: Request) {
       include: {
         leader: {
           select: {
+            id: true,
             username: true,
             name: true,
             role: true,
             state: true,
             part: true,
             zone: true,
+          },
+        },
+        meetingAssignment: {
+          select: {
+            id: true,
+            referenceId: true,
+            meetingDate: true,
+            organizerName: true,
+            organizerPhone: true,
+            state: true,
+            district: true,
+            villagePlace: true,
+            meetingSession: true,
+            travelMode: true,
+            stayLocation: true,
+            status: true,
+            attachments: {
+              select: {
+                id: true,
+                meetingId: true,
+                fileName: true,
+                fileUrl: true,
+                fileSize: true,
+                mimeType: true,
+              },
+            },
           },
         },
         verificationSheet: {
@@ -186,6 +202,7 @@ export async function GET(request: Request) {
         },
         attendanceRecord: {
           select: {
+            id: true,
             status: true,
             location: true,
             date: true,
@@ -196,6 +213,7 @@ export async function GET(request: Request) {
         },
         afterMeetingReport: {
           select: {
+            id: true,
             status: true,
             coordinatorName: true,
             submissionDate: true,
@@ -235,26 +253,30 @@ export async function GET(request: Request) {
       },
     });
 
-    // Format for consumption by meeting-wise dashboards
     const reports = dbReports.map((r: any) => {
       const vStatus = r.verificationSheet?.status || "PENDING";
       const aStatus = r.attendanceRecord?.status || "PENDING";
       const rStatus = r.afterMeetingReport?.status || "PENDING";
 
-      const isAttendanceLocked = vStatus !== "COMPLETED";
-      const isEvaluationLocked = vStatus !== "COMPLETED";
-
+      const unlocked = isVerificationFinallyApproved(vStatus);
       const lastAudit = r.auditLogs?.[0];
       const forwardedByText = lastAudit
         ? `${lastAudit.actor?.username || "Leader"} (${lastAudit.actor?.role?.replace(/_/g, " ") || ""})`
         : null;
 
       const sheet = r.verificationSheet;
+      const identity = buildCanonicalIdentity(r);
 
       return {
         id: r.id,
         reportId: r.reportId,
-        title: r.title || `Outreach Meeting ${r.reportId}`,
+        meetingId: identity.meetingId,
+        meetingReferenceId: identity.meetingReferenceId,
+        meetingReportId: identity.meetingReportId,
+        identity,
+        meetingAssignment: r.meetingAssignment || null,
+        attachments: r.meetingAssignment?.attachments || [],
+        title: r.title || `Outreach Meeting ${identity.meetingReferenceId || r.reportId}`,
         submissionDate: r.submittedAt || r.createdAt,
         coordinatorName: sheet?.convenerName || r.leader.name || r.leader.username,
         status: r.status,
@@ -264,13 +286,13 @@ export async function GET(request: Request) {
         verificationStatus: vStatus,
         attendanceStatus: aStatus,
         evaluationStatus: rStatus,
-        isAttendanceLocked,
-        isEvaluationLocked,
+        isAttendanceLocked: !unlocked,
+        isEvaluationLocked: !unlocked,
         meetingDates: sheet?.meetingDates || "N/A",
         location: r.attendanceRecord?.location || sheet?.stateDistrictCity || "N/A",
         state: sheet?.state || r.leader?.state || "Location Not Assigned",
         zone: sheet?.zone || r.leader?.zone || "General Zone",
-        district: sheet?.district || "General District",
+        district: sheet?.district || r.meetingAssignment?.district || "General District",
         part: sheet?.part || r.leader?.part || "General Unit",
         isCallLocked: Boolean(sheet?.isCallLocked),
         callLockedReason: sheet?.callLockedReason || null,
@@ -282,6 +304,8 @@ export async function GET(request: Request) {
         auditLogs: r.auditLogs,
         verification: sheet,
         verificationSheet: sheet,
+        attendance: r.attendanceRecord,
+        attendanceRecord: r.attendanceRecord,
         report: r.afterMeetingReport,
         afterMeetingReport: r.afterMeetingReport,
       };

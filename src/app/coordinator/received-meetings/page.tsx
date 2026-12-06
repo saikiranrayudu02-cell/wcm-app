@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { 
   Inbox, Calendar, MapPin, User, Shield, 
-  FileCheck, History, Loader2, AlertCircle, Play, ArrowRight, RefreshCw
+  FileCheck, History, Loader2, AlertCircle, Play, ArrowRight, RefreshCw,
+  Paperclip, Eye, Download, FileText
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatRoleBadge } from "@/lib/translations";
@@ -145,10 +146,19 @@ function CoordinatorReceivedMeetingsContent() {
               {/* Mobile Card View (< md) */}
               <div className="md:hidden space-y-3.5 p-3">
                 {meetings.map((m) => {
-                  const latestForward = m.assignmentHistory?.find(
-                    (h: any) => h.assignmentAction === "FORWARDED_TO_COORDINATOR"
-                  );
-                  const forwarder = latestForward?.assignedBy || m.originalLeader;
+                  const latestForward =
+                    m.assignmentHistory?.find(
+                      (h: any) => h.assignmentAction === "FORWARDED_TO_COORDINATOR"
+                    ) ||
+                    m.assignmentHistory?.find(
+                      (h: any) => h.assignmentAction === "INITIAL_ADMIN_ASSIGNMENT"
+                    );
+                  const forwarder =
+                    latestForward?.assignedBy ||
+                    (m.originalLeader && m.originalLeader.id !== m.currentAssigneeId
+                      ? m.originalLeader
+                      : null) ||
+                    m.createdBy;
                   const isStarting = startingMeetingId === m.id;
 
                   return (
@@ -183,9 +193,32 @@ function CoordinatorReceivedMeetingsContent() {
                         </div>
                         <div>
                           <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Forwarded By</span>
-                          <span className="font-semibold truncate block">{forwarder?.name || "Regional Leader"}</span>
+                          <span className="font-semibold truncate block">{forwarder?.name || "Admin / Leader"}</span>
                         </div>
                       </div>
+
+                      {Array.isArray(m.attachments) && m.attachments.length > 0 && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                            <Paperclip className="h-3 w-3" />
+                            Attachments
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {m.attachments.map((att: any) => (
+                              <div key={att.id} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px]">
+                                <FileText className="h-3 w-3 text-indigo-500 shrink-0" />
+                                <span className="truncate max-w-28 font-medium">{att.fileName}</span>
+                                <a href={`/api/meetings/${m.id}/attachments/${att.id}`} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+                                  View
+                                </a>
+                                <a href={`/api/meetings/${m.id}/attachments/${att.id}?download=1`} className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 font-semibold">
+                                  <Download className="h-3 w-3" />
+                                </a>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <button
@@ -194,7 +227,13 @@ function CoordinatorReceivedMeetingsContent() {
                           className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer min-h-11 disabled:opacity-50"
                         >
                           {isStarting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck className="h-3.5 w-3.5" />}
-                          <span>{m.meetingReportId ? "Open Verification" : "Start Meeting"}</span>
+                          <span>
+                            {!m.meetingReportId
+                              ? "Start Verification"
+                              : m.status === "COMPLETED"
+                              ? "View Report"
+                              : "Continue Verification"}
+                          </span>
                         </button>
                         <button
                           onClick={() => setSelectedMeetingForHistory(m)}
@@ -226,10 +265,19 @@ function CoordinatorReceivedMeetingsContent() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
                     {meetings.map((m) => {
-                      const latestForward = m.assignmentHistory?.find(
-                        (h: any) => h.assignmentAction === "FORWARDED_TO_COORDINATOR"
-                      );
-                      const forwarder = latestForward?.assignedBy || m.originalLeader;
+                      const latestForward =
+                        m.assignmentHistory?.find(
+                          (h: any) => h.assignmentAction === "FORWARDED_TO_COORDINATOR"
+                        ) ||
+                        m.assignmentHistory?.find(
+                          (h: any) => h.assignmentAction === "INITIAL_ADMIN_ASSIGNMENT"
+                        );
+                      const forwarder =
+                        latestForward?.assignedBy ||
+                        (m.originalLeader && m.originalLeader.id !== m.currentAssigneeId
+                          ? m.originalLeader
+                          : null) ||
+                        m.createdBy;
                       const isStarting = startingMeetingId === m.id;
 
                       return (
@@ -248,7 +296,23 @@ function CoordinatorReceivedMeetingsContent() {
                             })}
                           </td>
                           <td className="px-6 py-4 font-medium">
-                            {m.district}, {m.state}
+                            <div>{m.district}, {m.state}</div>
+                            {Array.isArray(m.attachments) && m.attachments.length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1.5">
+                                {m.attachments.map((att: any) => (
+                                  <span key={att.id} className="inline-flex items-center gap-1 text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                                    <Paperclip className="h-2.5 w-2.5" />
+                                    <span className="truncate max-w-24">{att.fileName}</span>
+                                    <a href={`/api/meetings/${m.id}/attachments/${att.id}`} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
+                                      View
+                                    </a>
+                                    <a href={`/api/meetings/${m.id}/attachments/${att.id}?download=1`} className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
+                                      <Download className="h-2.5 w-2.5" />
+                                    </a>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </td>
                           <td className="px-6 py-4">
                             <span className="font-bold text-slate-800 dark:text-white block">
@@ -282,7 +346,11 @@ function CoordinatorReceivedMeetingsContent() {
                                 ) : (
                                   <FileCheck className="h-3.5 w-3.5" />
                                 )}
-                                {m.meetingReportId ? "Open Verification" : "Start Meeting"}
+                                {!m.meetingReportId
+                                  ? "Start Verification"
+                                  : m.status === "COMPLETED"
+                                  ? "View Report"
+                                  : "Continue Verification"}
                               </button>
 
                               <button

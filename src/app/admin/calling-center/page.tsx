@@ -228,6 +228,7 @@ export default function CallingCenterPage() {
       v.contactNumber.includes(search) ||
       (v.state && v.state.toLowerCase().includes(search.toLowerCase())) ||
       (v.district && v.district.toLowerCase().includes(search.toLowerCase())) ||
+      (v.meetingReferenceId || "").toLowerCase().includes(search.toLowerCase()) ||
       v.reportId.toLowerCase().includes(search.toLowerCase());
 
     if (!matchesSearch) return false;
@@ -416,7 +417,7 @@ export default function CallingCenterPage() {
                       <div className="space-y-1 flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
-                            {v.reportId}
+                            {v.meetingReferenceId || v.reportId}
                           </span>
                           <span className="font-bold text-foreground text-xs truncate max-w-55">
                             {v.convenerName}

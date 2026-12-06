@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { useUIStore } from "@/store/ui-store";
-import { translate } from "@/lib/translations";
+import { isVerificationFinallyApproved } from "@/lib/form-schemas";
 import { toast } from "sonner";
 import { FormStatusBadge } from "@/components/form-status-badge";
 import { FormTrackingTable } from "@/components/form-tracking-table";
@@ -164,6 +164,16 @@ export default function CoordinatorDashboardPage() {
     }
   };
 
+  const deduplicatedReports = React.useMemo(() => {
+    const seen = new Set<string>();
+    return reports.filter((r) => {
+      const key = r.meetingId || r.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [reports]);
+
   const pendingAssignedMeetings = React.useMemo(() => {
     return assignedMeetings.filter((m) => !m.meetingReport && !m.report && !m.meetingReportId);
   }, [assignedMeetings]);
@@ -243,10 +253,11 @@ export default function CoordinatorDashboardPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-mono font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
-                        {m.meetingCode || "MEETING"}
+                        {m.referenceId || m.meetingCode || "MEETING"}
                       </span>
                       <span className="text-xs font-semibold text-foreground truncate">
-                        {m.location || [m.district, m.zone, m.state].filter(Boolean).join(", ") || "Assigned Location"}
+                        {m.organizerName ? `${m.organizerName} • ` : ""}
+                        {[m.villagePlace, m.district, m.state].filter(Boolean).join(", ") || "Assigned Location"}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
@@ -255,11 +266,11 @@ export default function CoordinatorDashboardPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => router.push(`/coordinator/verification?meetingId=${m.id}`)}
+                    onClick={() => router.push("/coordinator/received-meetings")}
                     className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 shrink-0 cursor-pointer"
                   >
                     <Play className="h-3 w-3" />
-                    <span>Start</span>
+                    <span>Start Verification</span>
                   </button>
                 </div>
               ))}
@@ -272,7 +283,7 @@ export default function CoordinatorDashboardPage() {
           value={dashboardTab}
           onChange={(t) => setDashboardTab(t)}
           tabs={[
-            { id: "reports", label: "Reports", count: reports.length, icon: <FileText className="h-3.5 w-3.5" /> },
+            { id: "reports", label: "Reports", count: deduplicatedReports.length, icon: <FileText className="h-3.5 w-3.5" /> },
             { id: "calendar", label: "Calendar", icon: <CalendarIcon className="h-3.5 w-3.5" /> },
             { id: "analytics", label: "Summary", icon: <BarChart3 className="h-3.5 w-3.5" /> },
           ]}
@@ -282,17 +293,13 @@ export default function CoordinatorDashboardPage() {
         {dashboardTab === "reports" && (
           <div className="space-y-3 animate-fadeIn">
             {/* Dedicated 3-Form Assigned Meeting Workspace Cards */}
-            {reports.length > 0 && (
+            {deduplicatedReports.length > 0 && (
               <div className="space-y-2.5">
-                {reports.map((r) => {
-                  const vStatus = (r.verificationSheet?.status || r.verificationStatus || "DRAFT").toUpperCase();
-                  const aStatus = (r.attendanceRecord?.status || r.attendanceStatus || "DRAFT").toUpperCase();
-                  const eStatus = (r.afterMeetingReport?.status || r.evaluationStatus || "DRAFT").toUpperCase();
-                  const unlocked =
-                    vStatus === "COMPLETED" ||
-                    vStatus === "APPROVED" ||
-                    r.verificationStatus === "COMPLETED" ||
-                    r.verificationStatus === "APPROVED";
+                {deduplicatedReports.map((r) => {
+                  const vStatus = (r.verificationSheet?.status || r.verificationStatus || "PENDING").toUpperCase();
+                  const aStatus = (r.attendanceRecord?.status || r.attendanceStatus || "PENDING").toUpperCase();
+                  const eStatus = (r.afterMeetingReport?.status || r.evaluationStatus || "PENDING").toUpperCase();
+                  const unlocked = isVerificationFinallyApproved(vStatus);
 
                   const pendingStageLabel =
                     vStatus === "REJECTED" || vStatus === "REQUEST_CHANGES"
@@ -314,7 +321,7 @@ export default function CoordinatorDashboardPage() {
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[11px] font-mono font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
-                              {r.reportId || "RPT"}
+                              {r.meetingReferenceId || r.reportId || "MTG"}
                             </span>
                             <h3 className="text-sm font-semibold text-foreground truncate">
                               {r.title || r.verificationSheet?.churchMinistryName || "Assigned Meeting"}
@@ -356,7 +363,7 @@ export default function CoordinatorDashboardPage() {
                         <button
                           type="button"
                           disabled={!unlocked}
-                          onClick={() => unlocked && router.push(`/coordinator/attendance?reportId=${r.id}`)}
+                          onClick={() => unlocked && router.push(`/coordinator/report/${r.id}?step=2`)}
                           className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                             unlocked
                               ? "border-border/70 bg-background hover:bg-accent/50 cursor-pointer"
@@ -383,7 +390,7 @@ export default function CoordinatorDashboardPage() {
                         <button
                           type="button"
                           disabled={!unlocked}
-                          onClick={() => unlocked && router.push(`/coordinator/after-meeting?reportId=${r.id}`)}
+                          onClick={() => unlocked && router.push(`/coordinator/report/${r.id}?step=3`)}
                           className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                             unlocked
                               ? "border-border/70 bg-background hover:bg-accent/50 cursor-pointer"
@@ -414,7 +421,7 @@ export default function CoordinatorDashboardPage() {
 
             <div className="glass-card rounded-2xl text-left p-4 sm:p-6">
               <FormTrackingTable
-                reports={reports}
+                reports={deduplicatedReports}
                 loading={reportsLoading || meetingsLoading}
                 currentRole="COORDINATOR"
                 currentUsername={username}
@@ -422,7 +429,6 @@ export default function CoordinatorDashboardPage() {
                   fetchReports();
                   fetchAssignedMeetings();
                 }}
-                onDeleteReport={handleDeleteReport}
                 title="My Meeting Reports & Form Tracking"
                 subtitle="Track submitted forms through Coordinator → Zonal Leader → State Leader → Admin workflow stages."
               />

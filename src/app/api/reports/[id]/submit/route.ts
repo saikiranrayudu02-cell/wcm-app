@@ -1,20 +1,28 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
+import {
+  isFormEditableByCoordinator,
+  isVerificationFinallyApproved,
+  validateAttendanceForSubmission,
+  validateEvaluationForSubmission,
+  validateVerificationForSubmission,
+} from "@/lib/form-schemas";
+import {
+  assertCoordinatorCanEditReport,
+  buildCanonicalIdentity,
+  resolveMeetingReport,
+  WorkflowError,
+} from "@/lib/meeting-workflow";
 
 export async function POST(
   request: Request,
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["COORDINATOR"]);
+    if (!authRes.ok) return authRes.response;
+    const user = authRes.user;
 
     const { id: reportId } = await props.params;
 
@@ -26,34 +34,14 @@ export async function POST(
     }
 
     const formType = (body.formType || "").toUpperCase();
-
-    const report: any = await (prisma as any).meetingReport.findUnique({
-      where: { id: reportId },
-      include: {
-        verificationSheet: {
-          include: {
-            media: true,
-          },
-        },
-        attendanceRecord: true,
-        afterMeetingReport: {
-          include: {
-            media: true,
-          },
-        },
-      },
-    });
+    const report = await resolveMeetingReport(reportId);
 
     if (!report) {
       return NextResponse.json({ error: "Report not found" }, { status: 404 });
     }
 
-    const user = session.user as any;
-    if (report.leaderId !== user.id && user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: You do not own this meeting" }, { status: 403 });
-    }
+    assertCoordinatorCanEditReport(user, report);
 
-    // Determine target forms to submit
     const targetForms: string[] = [];
     if (formType === "VERIFICATION") {
       targetForms.push("VERIFICATION");
@@ -62,15 +50,20 @@ export async function POST(
     } else if (formType === "EVALUATION" || formType === "AFTER_MEETING") {
       targetForms.push("EVALUATION");
     } else if (!formType || formType === "ALL") {
-      // Default: submit any unsubmitted forms that are unlocked and complete
-      if (report.verificationSheet?.status === "PENDING" || report.verificationSheet?.status === "REJECTED") {
+      if (isFormEditableByCoordinator(report.verificationSheet?.status)) {
         targetForms.push("VERIFICATION");
       }
-      if (report.verificationSheet?.status === "COMPLETED") {
-        if (report.attendanceRecord && (report.attendanceRecord.status === "PENDING" || report.attendanceRecord.status === "REJECTED")) {
+      if (isVerificationFinallyApproved(report.verificationSheet?.status)) {
+        if (
+          report.attendanceRecord &&
+          isFormEditableByCoordinator(report.attendanceRecord.status)
+        ) {
           targetForms.push("ATTENDANCE");
         }
-        if (report.afterMeetingReport && (report.afterMeetingReport.status === "PENDING" || report.afterMeetingReport.status === "REJECTED")) {
+        if (
+          report.afterMeetingReport &&
+          isFormEditableByCoordinator(report.afterMeetingReport.status)
+        ) {
           targetForms.push("EVALUATION");
         }
       }
@@ -79,91 +72,97 @@ export async function POST(
     }
 
     if (targetForms.length === 0) {
-      return NextResponse.json({ error: "No pending or rejected forms found to submit." }, { status: 400 });
+      return NextResponse.json(
+        { error: "No pending or rejected forms found to submit." },
+        { status: 400 }
+      );
+    }
+
+    // Prevent resetting already submitted, forwarded, or completed forms
+    if (
+      targetForms.includes("VERIFICATION") &&
+      report.verificationSheet &&
+      !isFormEditableByCoordinator(report.verificationSheet.status)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Verification Form cannot be resubmitted while its status is ${report.verificationSheet.status}.`,
+        },
+        { status: 400 }
+      );
+    }
+    if (
+      targetForms.includes("ATTENDANCE") &&
+      report.attendanceRecord &&
+      !isFormEditableByCoordinator(report.attendanceRecord.status)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Attendance Form cannot be resubmitted while its status is ${report.attendanceRecord.status}.`,
+        },
+        { status: 400 }
+      );
+    }
+    if (
+      targetForms.includes("EVALUATION") &&
+      report.afterMeetingReport &&
+      !isFormEditableByCoordinator(report.afterMeetingReport.status)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Evaluation Form cannot be resubmitted while its status is ${report.afterMeetingReport.status}.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const isVerificationApproved = isVerificationFinallyApproved(
+      report.verificationSheet?.status
+    );
+
+    if (targetForms.includes("ATTENDANCE") && !isVerificationApproved) {
+      return NextResponse.json(
+        {
+          error: "Attendance Form is locked until Verification Form receives final Admin approval.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (targetForms.includes("EVALUATION") && !isVerificationApproved) {
+      return NextResponse.json(
+        {
+          error:
+            "After-Meeting Evaluation Form is locked until Verification Form receives final Admin approval.",
+        },
+        { status: 400 }
+      );
     }
 
     const errors: string[] = [];
 
-    // Lock Enforcement & Field Validation
-    const isVerificationApproved = report.verificationSheet?.status === "COMPLETED";
-
-    if (targetForms.includes("ATTENDANCE") && !isVerificationApproved) {
-      return NextResponse.json({
-        error: "Attendance Form is locked until Verification Form receives final Admin approval.",
-      }, { status: 400 });
-    }
-
-    if (targetForms.includes("EVALUATION") && !isVerificationApproved) {
-      return NextResponse.json({
-        error: "After-Meeting Evaluation Form is locked until Verification Form receives final Admin approval.",
-      }, { status: 400 });
-    }
-
-    // 1. Verification Sheet Validation
     if (targetForms.includes("VERIFICATION")) {
-      const v = report.verificationSheet;
-      if (!v) {
-        errors.push("Verification Sheet is missing.");
-      } else {
-        if (!v.convenerName?.trim()) errors.push("Convener Name is required.");
-        if (!v.churchMinistryName?.trim() || v.churchMinistryName === "Not Specified") {
-          errors.push("Church / Ministry Name is required.");
-        }
-        if (!v.stateDistrictCity?.trim() || v.stateDistrictCity === "Not Specified") {
-          errors.push("State / District / City is required.");
-        }
-        if (!v.contactNumber?.trim() || v.contactNumber === "Not Specified") {
-          errors.push("Contact Number is required.");
-        }
-        if (!v.meetingDates?.trim()) errors.push("Meeting Dates is required.");
-        if (v.numberOfDays <= 0) errors.push("Number of Days must be greater than 0.");
-        if (v.expectedAttendance <= 0) errors.push("Expected Attendance must be greater than 0.");
-        const vImages = (v as any).media?.filter((m: any) => m.mediaType === "IMAGE") || [];
-        if (vImages.length < 1) {
-          errors.push("Verification Images required: Please upload at least 1 image (up to 5).");
-        }
-      }
+      errors.push(
+        ...validateVerificationForSubmission(
+          report.verificationSheet,
+          report.verificationSheet?.media || []
+        )
+      );
     }
 
-    // 2. Attendance Record Validation
     if (targetForms.includes("ATTENDANCE")) {
-      const a = report.attendanceRecord;
-      if (!a) {
-        errors.push("Attendance Record section is missing.");
-      } else {
-        if (!a.location?.trim()) errors.push("Attendance Location is required.");
-        if (!a.fieldExecuter?.trim()) errors.push("Field Executer is required.");
-        if (!a.coordinator?.trim()) errors.push("Coordinator Name in Attendance is required.");
-        if (a.membersAttended <= 0 && a.pastorsAttended <= 0) {
-          errors.push("Attendance count (members or pastors) must be greater than 0.");
-        }
-        if (!a.remarks?.trim()) errors.push("Remarks are required in Attendance.");
-      }
+      errors.push(...validateAttendanceForSubmission(report.attendanceRecord));
     }
 
-    // 3. After Meeting Report Validation
     if (targetForms.includes("EVALUATION")) {
-      const r = report.afterMeetingReport;
-      if (!r) {
-        errors.push("After Meeting Report section is missing.");
-      } else {
-        if (!r.overallMeetingOutcome?.trim()) errors.push("Overall Meeting Outcome is required.");
-        if (!r.congregationResponse?.trim()) errors.push("Congregation Response is required.");
-        if (!r.coordinatorName?.trim()) errors.push("Coordinator Name in After Meeting Report is required.");
-        if (!r.designation?.trim()) errors.push("Designation is required.");
-        if (!r.signature?.trim()) errors.push("Signature is required.");
-        if (!r.strengthsObserved?.trim()) errors.push("Strengths Observed is required.");
-        if (!r.challengesObserved?.trim()) errors.push("Challenges Observed is required.");
-        if (!r.opportunityForWcm?.trim()) errors.push("Opportunity for WCM is required.");
-        const rImages = (r as any).media?.filter((m: any) => m.mediaType === "IMAGE") || [];
-        const rVideos = (r as any).media?.filter((m: any) => m.mediaType === "VIDEO") || [];
-        if (rImages.length < 1) {
-          errors.push("Evaluation Images required: Please upload at least 1 image (up to 5).");
-        }
-        if (rVideos.length < 1) {
-          errors.push("Evaluation Video required: Please upload at least 1 video.");
-        }
-      }
+      const rMedia = report.afterMeetingReport?.media || [];
+      errors.push(
+        ...validateEvaluationForSubmission(
+          report.afterMeetingReport,
+          rMedia.filter((m: any) => m.mediaType !== "VIDEO"),
+          rMedia.filter((m: any) => m.mediaType === "VIDEO")
+        )
+      );
     }
 
     if (errors.length > 0) {
@@ -172,87 +171,113 @@ export async function POST(
 
     const now = new Date();
 
-    await (prisma as any).$transaction(async (tx: any) => {
-      // Transition submitted forms
-      if (targetForms.includes("VERIFICATION") && report.verificationSheet) {
-        await tx.verificationSheet.update({
-          where: { meetingReportId: reportId },
+    await (prisma as any).$transaction(
+      async (tx: any) => {
+        if (targetForms.includes("VERIFICATION") && report.verificationSheet) {
+          const upd = await tx.verificationSheet.updateMany({
+            where: {
+              meetingReportId: report.id,
+              status: { in: ["PENDING", "REJECTED"] },
+            },
+            data: {
+              status: "SUBMITTED",
+              submittedAt: now,
+              rejectedAt: null,
+            },
+          });
+          if (upd.count !== 1) {
+            throw new WorkflowError("Verification Form was already submitted.", 409);
+          }
+
+          await tx.reportAuditLog.create({
+            data: {
+              meetingReportId: report.id,
+              actorId: user.id,
+              action: "VERIFICATION_SUBMITTED",
+              details: `Verification Form submitted by Coordinator ${user.username}`,
+              formType: "VERIFICATION",
+            },
+          });
+        }
+
+        if (targetForms.includes("ATTENDANCE") && report.attendanceRecord) {
+          const upd = await tx.attendanceRecord.updateMany({
+            where: {
+              meetingReportId: report.id,
+              status: { in: ["PENDING", "REJECTED"] },
+            },
+            data: {
+              status: "SUBMITTED",
+              submittedAt: now,
+              rejectedAt: null,
+            },
+          });
+          if (upd.count !== 1) {
+            throw new WorkflowError("Attendance Form was already submitted.", 409);
+          }
+
+          await tx.reportAuditLog.create({
+            data: {
+              meetingReportId: report.id,
+              actorId: user.id,
+              action: "ATTENDANCE_SUBMITTED",
+              details: `Attendance Form submitted by Coordinator ${user.username}`,
+              formType: "ATTENDANCE",
+            },
+          });
+        }
+
+        if (targetForms.includes("EVALUATION") && report.afterMeetingReport) {
+          const upd = await tx.afterMeetingReport.updateMany({
+            where: {
+              meetingReportId: report.id,
+              status: { in: ["PENDING", "REJECTED"] },
+            },
+            data: {
+              status: "SUBMITTED",
+              submittedAt: now,
+              rejectedAt: null,
+            },
+          });
+          if (upd.count !== 1) {
+            throw new WorkflowError("Evaluation Form was already submitted.", 409);
+          }
+
+          await tx.reportAuditLog.create({
+            data: {
+              meetingReportId: report.id,
+              actorId: user.id,
+              action: "EVALUATION_SUBMITTED",
+              details: `After-Meeting Evaluation Form submitted by Coordinator ${user.username}`,
+              formType: "EVALUATION",
+            },
+          });
+        }
+
+        await tx.meetingReport.update({
+          where: { id: report.id },
           data: {
             status: "SUBMITTED",
-            submittedAt: now,
-            rejectedAt: null,
+            submittedAt: report.submittedAt || now,
+            version: report.version + 1,
           },
         });
-
-        await tx.reportAuditLog.create({
-          data: {
-            meetingReportId: reportId,
-            actorId: user.id,
-            action: "VERIFICATION_SUBMITTED",
-            details: `Verification Form submitted by Coordinator ${user.username}`,
-            formType: "VERIFICATION",
-          },
-        });
-      }
-
-      if (targetForms.includes("ATTENDANCE") && report.attendanceRecord) {
-        await tx.attendanceRecord.update({
-          where: { meetingReportId: reportId },
-          data: {
-            status: "SUBMITTED",
-            submittedAt: now,
-            rejectedAt: null,
-          },
-        });
-
-        await tx.reportAuditLog.create({
-          data: {
-            meetingReportId: reportId,
-            actorId: user.id,
-            action: "ATTENDANCE_SUBMITTED",
-            details: `Attendance Form submitted by Coordinator ${user.username}`,
-            formType: "ATTENDANCE",
-          },
-        });
-      }
-
-      if (targetForms.includes("EVALUATION") && report.afterMeetingReport) {
-        await tx.afterMeetingReport.update({
-          where: { meetingReportId: reportId },
-          data: {
-            status: "SUBMITTED",
-            submittedAt: now,
-            rejectedAt: null,
-          },
-        });
-
-        await tx.reportAuditLog.create({
-          data: {
-            meetingReportId: reportId,
-            actorId: user.id,
-            action: "EVALUATION_SUBMITTED",
-            details: `After-Meeting Evaluation Form submitted by Coordinator ${user.username}`,
-            formType: "EVALUATION",
-          },
-        });
-      }
-
-      // Update parent meeting report version and status
-      await tx.meetingReport.update({
-        where: { id: reportId },
-        data: {
-          status: "SUBMITTED",
-          submittedAt: report.submittedAt || now,
-          version: report.version + 1,
-        },
-      });
-    }, { maxWait: 20000, timeout: 30000 });
+      },
+      { maxWait: 20000, timeout: 30000 }
+    );
 
     return NextResponse.json({
       message: `Form(s) [${targetForms.join(", ")}] submitted successfully`,
       submittedForms: targetForms,
+      identity: buildCanonicalIdentity(report),
     });
-  } catch (err) {
+  } catch (err: any) {
+    if (err instanceof WorkflowError) {
+      return NextResponse.json(
+        { error: err.message, ...(err.details ? { details: err.details } : {}) },
+        { status: err.status }
+      );
+    }
     console.error("POST /api/reports/[id]/submit error:", err);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }

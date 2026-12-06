@@ -6,7 +6,6 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { AuthSyncProvider } from "@/components/auth-sync-provider";
 import { PwaProvider } from "@/components/pwa-provider";
 import { SplashScreen } from "@/components/splash-screen";
-import { Toaster } from "sonner";
 
 export const viewport: Viewport = {
   themeColor: [
@@ -65,17 +64,6 @@ export default function RootLayout({
               <SplashScreen />
               {children}
             </PwaProvider>
-            <Toaster 
-              position="top-right" 
-              richColors 
-              toastOptions={{
-                style: {
-                  borderRadius: '16px',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                },
-              }}
-            />
           </AuthSyncProvider>
         </ThemeProvider>
       </body>

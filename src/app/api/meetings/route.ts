@@ -7,6 +7,14 @@ import { parseAuthoritativeDateIST } from "@/lib/date-ist";
 
 export const dynamic = "force-dynamic";
 
+const attachmentSchema = z.object({
+  fileName: z.string().min(1),
+  storagePath: z.string().min(1),
+  fileUrl: z.string().min(1),
+  fileSize: z.number().nonnegative(),
+  mimeType: z.string().min(1),
+});
+
 const createMeetingSchema = z.object({
   meetingDate: z.string().min(1, "Meeting date is required"),
   organizerName: z.string().trim().min(2, "Organizer name must be at least 2 characters"),
@@ -21,6 +29,7 @@ const createMeetingSchema = z.object({
   remarks: z.string().trim().max(500).optional(),
   holdIfOccupied: z.boolean().optional().default(false),
   holdReason: z.string().trim().max(300).optional().nullable(),
+  attachments: z.array(attachmentSchema).max(5).optional().default([]),
 });
 
 export async function GET(request: Request) {
@@ -28,7 +37,7 @@ export async function GET(request: Request) {
     const authRes = await requireActiveSession();
     if (!authRes.ok) return authRes.response;
 
-    const { role, id: userId, state: userState, zone: userZone } = authRes.user;
+    const { role, id: userId, state: userState } = authRes.user;
     const { searchParams } = new URL(request.url);
 
     const filterState = searchParams.get("state")?.trim() || undefined;
@@ -37,15 +46,15 @@ export async function GET(request: Request) {
     const filterLeaderId = searchParams.get("leaderId")?.trim() || undefined;
     const filterCoordinatorId = searchParams.get("coordinatorId")?.trim() || undefined;
     const searchQuery = searchParams.get("search")?.trim() || undefined;
-    const filterTab = searchParams.get("tab")?.trim() || undefined; // "assigned", "received", "self-handled", "forwarded"
+    const filterTab = searchParams.get("tab")?.trim() || undefined;
 
-    // Construct RBAC where clause
-    let whereClause: any = {};
+    // Strict RBAC base scope (never overwritten by query filters)
+    let rbacWhere: any = {};
 
     if (role === "ADMIN") {
-      whereClause = {};
+      rbacWhere = {};
     } else if (role === "STATE_LEADER") {
-      whereClause = {
+      rbacWhere = {
         OR: [
           { currentAssigneeId: userId },
           { originalLeaderId: userId },
@@ -53,63 +62,73 @@ export async function GET(request: Request) {
         ],
       };
     } else if (role === "ZONE_LEADER") {
-      whereClause = {
-        OR: [
-          { currentAssigneeId: userId },
-          { originalLeaderId: userId },
-        ],
+      rbacWhere = {
+        OR: [{ currentAssigneeId: userId }, { originalLeaderId: userId }],
       };
     } else if (role === "COORDINATOR") {
-      whereClause = {
+      rbacWhere = {
         currentAssigneeId: userId,
       };
     } else {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // Apply query filters
+    // Narrowing filter conditions (always combined via AND with rbacWhere)
+    const filterConditions: any[] = [];
+
     if (filterState) {
-      whereClause.state = { equals: filterState, mode: "insensitive" };
+      filterConditions.push({ state: { equals: filterState, mode: "insensitive" } });
     }
     if (filterDistrict) {
-      whereClause.district = { equals: filterDistrict, mode: "insensitive" };
+      filterConditions.push({ district: { equals: filterDistrict, mode: "insensitive" } });
     }
     if (filterStatus) {
-      whereClause.status = filterStatus;
+      filterConditions.push({ status: filterStatus });
     }
     if (filterLeaderId) {
-      whereClause.originalLeaderId = filterLeaderId;
+      filterConditions.push({ originalLeaderId: filterLeaderId });
     }
-    if (filterCoordinatorId) {
-      whereClause.currentAssigneeId = filterCoordinatorId;
+    if (filterCoordinatorId && role !== "COORDINATOR") {
+      filterConditions.push({ currentAssigneeId: filterCoordinatorId });
     }
 
     if (filterTab === "assigned") {
-      whereClause.currentAssigneeId = userId;
+      filterConditions.push({ currentAssigneeId: userId });
     } else if (filterTab === "received") {
-      whereClause.currentAssigneeId = userId;
-      whereClause.status = { in: ["FORWARDED_TO_COORDINATOR", "RECEIVED_BY_COORDINATOR", "IN_PROGRESS"] };
+      filterConditions.push({ currentAssigneeId: userId });
+      filterConditions.push({
+        status: {
+          in: [
+            "ASSIGNED_TO_LEADER",
+            "FORWARDED_TO_COORDINATOR",
+            "RECEIVED_BY_COORDINATOR",
+            "IN_PROGRESS",
+            "COMPLETED",
+          ],
+        },
+      });
     } else if (filterTab === "self-handled") {
-      whereClause.status = "SELF_HANDLED_BY_LEADER";
+      filterConditions.push({ status: "SELF_HANDLED_BY_LEADER" });
     } else if (filterTab === "forwarded") {
-      whereClause.status = "FORWARDED_TO_COORDINATOR";
+      filterConditions.push({ status: "FORWARDED_TO_COORDINATOR" });
     }
 
     if (searchQuery) {
-      whereClause.AND = [
-        ...(whereClause.AND || []),
-        {
-          OR: [
-            { referenceId: { contains: searchQuery, mode: "insensitive" } },
-            { organizerName: { contains: searchQuery, mode: "insensitive" } },
-            { state: { contains: searchQuery, mode: "insensitive" } },
-            { district: { contains: searchQuery, mode: "insensitive" } },
-          ],
-        },
-      ];
+      filterConditions.push({
+        OR: [
+          { referenceId: { contains: searchQuery, mode: "insensitive" } },
+          { organizerName: { contains: searchQuery, mode: "insensitive" } },
+          { state: { contains: searchQuery, mode: "insensitive" } },
+          { district: { contains: searchQuery, mode: "insensitive" } },
+          { villagePlace: { contains: searchQuery, mode: "insensitive" } },
+        ],
+      });
     }
 
-    const meetings = await prisma.meeting.findMany({
+    const whereClause =
+      filterConditions.length > 0 ? { AND: [rbacWhere, ...filterConditions] } : rbacWhere;
+
+    const meetings = await (prisma as any).meeting.findMany({
       where: whereClause,
       orderBy: { createdAt: "desc" },
       include: {
@@ -122,6 +141,19 @@ export async function GET(request: Request) {
         originalLeader: {
           select: { id: true, name: true, username: true, role: true, phoneNumber: true, email: true },
         },
+        attachments: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            meetingId: true,
+            fileName: true,
+            storagePath: true,
+            fileUrl: true,
+            fileSize: true,
+            mimeType: true,
+            createdAt: true,
+          },
+        },
         meetingReport: {
           select: {
             id: true,
@@ -129,6 +161,12 @@ export async function GET(request: Request) {
             status: true,
             verificationSheet: {
               select: { id: true, status: true, isCallLocked: true },
+            },
+            attendanceRecord: {
+              select: { id: true, status: true },
+            },
+            afterMeetingReport: {
+              select: { id: true, status: true },
             },
           },
         },
@@ -143,6 +181,12 @@ export async function GET(request: Request) {
         },
       },
     });
+
+    const mappedMeetings = meetings.map((m: any) => ({
+      ...m,
+      meetingId: m.id,
+      meetingReferenceId: m.referenceId,
+    }));
 
     // If Admin, compute summary counts
     let stats = null;
@@ -167,7 +211,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      meetings,
+      meetings: mappedMeetings,
       stats,
       scopedRole: role,
     });
@@ -214,6 +258,7 @@ export async function POST(request: Request) {
       remarks,
       holdIfOccupied,
       holdReason,
+      attachments,
     } = parsed.data;
 
     // Validate meetingDate in IST
@@ -227,7 +272,7 @@ export async function POST(request: Request) {
     const parsedDate = parsedIST.date;
     const meetingDateStr = parsedIST.dateStr;
 
-    // Validate state and district (accept either DB hierarchy or static catalog)
+    // Validate state and district
     const dbState = await prisma.state.findFirst({
       where: { name: { equals: state, mode: "insensitive" } },
     });
@@ -252,7 +297,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Verify leader exists and is eligible before acquiring date lock
+    // Verify assignee exists, is active, and has an eligible role
     const selectedLeader = await prisma.user.findUnique({
       where: { id: leaderId },
       select: {
@@ -260,11 +305,12 @@ export async function POST(request: Request) {
         name: true,
         username: true,
         role: true,
+        isActive: true,
         state: true,
         district: true,
         part: true,
         zone: true,
-      } as any,
+      },
     });
 
     if (!selectedLeader) {
@@ -274,17 +320,28 @@ export async function POST(request: Request) {
       );
     }
 
-    const leaderObj = selectedLeader as any;
+    if (!selectedLeader.isActive) {
+      return NextResponse.json(
+        { error: "Selected assignee account is deactivated" },
+        { status: 400 }
+      );
+    }
+
     if (
-      leaderObj.role !== "STATE_LEADER" &&
-      leaderObj.role !== "ZONE_LEADER" &&
-      leaderObj.role !== "COORDINATOR"
+      selectedLeader.role !== "STATE_LEADER" &&
+      selectedLeader.role !== "ZONE_LEADER" &&
+      selectedLeader.role !== "COORDINATOR"
     ) {
       return NextResponse.json(
         { error: "Selected assignee must be a State Leader, Zonal Leader, or Coordinator" },
         { status: 400 }
       );
     }
+
+    const initialAssignmentStatus =
+      selectedLeader.role === "COORDINATOR"
+        ? "FORWARDED_TO_COORDINATOR"
+        : "ASSIGNED_TO_LEADER";
 
     // Generate unique reference ID (e.g. MTG-YYYY-XXXXX)
     const year = new Date().getFullYear();
@@ -293,9 +350,10 @@ export async function POST(request: Request) {
 
     while (attempts < 5) {
       const count = await prisma.meeting.count();
-      const candidateRef = attempts === 0
-        ? `MTG-${year}-${String(count + 1).padStart(5, "0")}`
-        : `MTG-${year}-${String(count + 1).padStart(5, "0")}-${Math.floor(100 + Math.random() * 900)}`;
+      const candidateRef =
+        attempts === 0
+          ? `MTG-${year}-${String(count + 1).padStart(5, "0")}`
+          : `MTG-${year}-${String(count + 1).padStart(5, "0")}-${Math.floor(100 + Math.random() * 900)}`;
 
       const exists = await prisma.meeting.findUnique({ where: { referenceId: candidateRef } });
       if (!exists) {
@@ -382,59 +440,83 @@ export async function POST(request: Request) {
           referenceId,
           meetingDate: parsedDate,
           organizerName,
+          organizerPhone: organizerPhone || null,
           state,
           district,
+          villagePlace: villagePlace || null,
+          meetingSession: meetingSession || "Morning",
+          travelMode: travelMode || "Car",
+          stayLocation: stayLocation || null,
           createdById: adminId,
-          currentAssigneeId: leaderObj.id,
-          currentAssigneeRole: leaderObj.role,
-          originalLeaderId: leaderObj.id,
-          status: "ASSIGNED_TO_LEADER",
+          currentAssigneeId: selectedLeader.id,
+          currentAssigneeRole: selectedLeader.role,
+          originalLeaderId: selectedLeader.id,
+          status: initialAssignmentStatus,
           remarks: remarks || null,
         },
       });
 
-      await tx.meetingAssignmentHistory.create({
-        data: {
-          meetingId: createdMeeting.id,
-          newAssigneeId: leaderObj.id,
-          newRole: leaderObj.role,
-          assignedById: adminId,
-          assignmentAction: "INITIAL_ADMIN_ASSIGNMENT",
-          status: "ASSIGNED_TO_LEADER",
-          remarks: remarks || `Assigned to ${String(leaderObj.role).replace(/_/g, " ")} by Admin`,
-        },
-      });
-
-      await tx.notification.create({
-        data: {
-          recipientId: selectedLeader.id,
-          senderId: adminId,
-          title: `New Meeting Assigned: ${referenceId}`,
-          message: `Admin assigned you a new outreach meeting organized by "${organizerName}" in ${district}, ${state} scheduled for ${parsedDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`,
-        },
-      });
-
       const cityLabel = villagePlace ? `${villagePlace}, ${district}` : `${district}, ${state}`;
-      await tx.meetingBooking.create({
-        data: {
-          clientName: organizerName,
-          phoneNumber: organizerPhone || "N/A",
-          meetingDate: parsedDate,
-          meetingDateStr,
-          meetingCity: cityLabel,
-          meetingSession: meetingSession || "Morning",
-          travelMode: travelMode || "Car",
-          stayLocation: stayLocation || null,
-          status: "WORK_IN_PROGRESS",
-          priority: "MEDIUM",
-          queuePosition: 0,
-          additionalNotes: `MTG:${referenceId} | Convener: ${organizerName} | District: ${district} | State: ${state}`,
-          createdById: adminId,
-        },
-      });
+      const postCreateOps: Promise<any>[] = [
+        tx.meetingAssignmentHistory.create({
+          data: {
+            meetingId: createdMeeting.id,
+            newAssigneeId: selectedLeader.id,
+            newRole: selectedLeader.role,
+            assignedById: adminId,
+            assignmentAction: "INITIAL_ADMIN_ASSIGNMENT",
+            status: initialAssignmentStatus,
+            remarks: remarks || `Assigned to ${String(selectedLeader.role).replace(/_/g, " ")} by Admin`,
+          },
+        }),
+        tx.notification.create({
+          data: {
+            recipientId: selectedLeader.id,
+            senderId: adminId,
+            title: `New Meeting Assigned: ${referenceId}`,
+            message: `Admin assigned you a new outreach meeting organized by "${organizerName}" in ${district}, ${state} scheduled for ${parsedDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`,
+          },
+        }),
+        tx.meetingBooking.create({
+          data: {
+            meetingId: createdMeeting.id,
+            clientName: organizerName,
+            phoneNumber: organizerPhone || "N/A",
+            meetingDate: parsedDate,
+            meetingDateStr,
+            meetingCity: cityLabel,
+            meetingSession: meetingSession || "Morning",
+            travelMode: travelMode || "Car",
+            stayLocation: stayLocation || null,
+            status: "WORK_IN_PROGRESS",
+            priority: "MEDIUM",
+            queuePosition: 0,
+            additionalNotes: `MTG:${referenceId} | Convener: ${organizerName} | District: ${district} | State: ${state}`,
+            createdById: adminId,
+          },
+        }),
+      ];
+
+      if (attachments && attachments.length > 0) {
+        postCreateOps.push(
+          tx.meetingAttachment.createMany({
+            data: attachments.map((att) => ({
+              meetingId: createdMeeting.id,
+              fileName: att.fileName,
+              storagePath: att.storagePath,
+              fileUrl: att.fileUrl,
+              fileSize: Math.trunc(att.fileSize),
+              mimeType: att.mimeType,
+              uploadedById: adminId,
+            })),
+          })
+        );
+      }
+
+      await Promise.all(postCreateOps);
 
       return { meeting: createdMeeting };
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     if (txResult.conflict) {
       return NextResponse.json(
@@ -464,7 +546,11 @@ export async function POST(request: Request) {
       {
         success: true,
         message: `Meeting ${referenceId} created and assigned to ${selectedLeader.name}`,
-        meeting: txResult.meeting,
+        meeting: {
+          ...txResult.meeting,
+          meetingId: txResult.meeting.id,
+          meetingReferenceId: txResult.meeting.referenceId,
+        },
       },
       { status: 201 }
     );

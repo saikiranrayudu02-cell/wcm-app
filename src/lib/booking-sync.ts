@@ -5,13 +5,17 @@ export async function syncBookingForVerification(
   params: {
     verificationSheet: any;
     meetingReport: { id: string; reportId: string };
-    parentMeeting?: { meetingDate?: Date | string | null } | null;
+    parentMeeting?: {
+      id?: string;
+      referenceId?: string;
+      meetingDate?: Date | string | null;
+      status?: string | null;
+    } | null;
     actorId: string;
     isApproved: boolean;
   }
 ) {
-  const { verificationSheet, meetingReport, parentMeeting, actorId, isApproved } =
-    params;
+  const { verificationSheet, meetingReport, parentMeeting, actorId, isApproved } = params;
 
   // Authoritative scheduled date: Parent Admin Meeting.meetingDate first, then verificationSheet.meetingDates.
   // Never substitute approvedAt, submittedAt, or createdAt.
@@ -25,15 +29,25 @@ export async function syncBookingForVerification(
 
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${resolved.dateStr}))`;
 
-  let existing = await tx.meetingBooking.findFirst({
-    where: { verificationSheetId: verificationSheet.id },
-  });
+  // 1. Prefer direct authoritative parent Meeting.id linkage
+  let existing = parentMeeting?.id
+    ? await tx.meetingBooking.findFirst({
+        where: { meetingId: parentMeeting.id },
+      })
+    : null;
 
-  // Also check if an Admin-created Meeting already reserved a WORK_IN_PROGRESS booking
-  if (!existing && (parentMeeting as any)?.referenceId) {
+  // 2. Fallback to verificationSheetId linkage
+  if (!existing) {
+    existing = await tx.meetingBooking.findFirst({
+      where: { verificationSheetId: verificationSheet.id },
+    });
+  }
+
+  // 3. Fallback to legacy MTG:<referenceId> marker
+  if (!existing && parentMeeting?.referenceId) {
     existing = await tx.meetingBooking.findFirst({
       where: {
-        additionalNotes: { contains: `MTG:${(parentMeeting as any).referenceId}` },
+        additionalNotes: { contains: `MTG:${parentMeeting.referenceId}` },
       },
     });
   }
@@ -41,6 +55,7 @@ export async function syncBookingForVerification(
   if (!existing) {
     return await tx.meetingBooking.create({
       data: {
+        meetingId: parentMeeting?.id || null,
         verificationSheetId: verificationSheet.id,
         clientName:
           verificationSheet.convenerName ||
@@ -54,7 +69,9 @@ export async function syncBookingForVerification(
         travelMode: verificationSheet.travelMode || null,
         travelOtherDetails: verificationSheet.travelOtherDetails || null,
         stayLocation: verificationSheet.stayLocation || null,
-        additionalNotes: `Synced from Verification Report ${meetingReport.reportId}`,
+        additionalNotes: parentMeeting?.referenceId
+          ? `MTG:${parentMeeting.referenceId} | Synced from Verification Report ${meetingReport.reportId}`
+          : `Synced from Verification Report ${meetingReport.reportId}`,
         priority: "HIGH",
         queuePosition: 1,
         status: isApproved ? "CONFIRMED" : "WORK_IN_PROGRESS",
@@ -76,14 +93,14 @@ export async function syncBookingForVerification(
   return await tx.meetingBooking.update({
     where: { id: existing.id },
     data: {
+      meetingId: existing.meetingId || parentMeeting?.id || null,
       verificationSheetId: verificationSheet.id,
       clientName: verificationSheet.convenerName || existing.clientName,
       phoneNumber: verificationSheet.contactNumber || existing.phoneNumber,
       meetingDate: resolved.date,
       meetingDateStr: resolved.dateStr,
       meetingCity: verificationSheet.stateDistrictCity || existing.meetingCity,
-      meetingSession:
-        verificationSheet.meetingSession || existing.meetingSession,
+      meetingSession: verificationSheet.meetingSession || existing.meetingSession,
       travelMode: verificationSheet.travelMode ?? existing.travelMode,
       travelOtherDetails:
         verificationSheet.travelOtherDetails ?? existing.travelOtherDetails,

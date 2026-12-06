@@ -53,6 +53,15 @@ export async function GET(request: Request) {
         { createdAt: "desc" },
       ],
       include: {
+        meeting: {
+          select: {
+            id: true,
+            referenceId: true,
+            state: true,
+            district: true,
+            villagePlace: true,
+          },
+        },
         verificationSheet: {
           select: {
             id: true,
@@ -113,6 +122,9 @@ export async function GET(request: Request) {
 
     // Also include Admin-created Meetings that don't yet have a MeetingBooking row
     // so every scheduled meeting immediately appears as WORK_IN_PROGRESS / COMPLETED on the calendar.
+    const existingMeetingIds = new Set(
+      bookings.map((b: any) => b.meetingId).filter(Boolean) as string[]
+    );
     const existingRefMarkers = new Set(
       bookings
         .map((b) => {
@@ -131,6 +143,10 @@ export async function GET(request: Request) {
         organizerName: true,
         state: true,
         district: true,
+        villagePlace: true,
+        meetingSession: true,
+        travelMode: true,
+        stayLocation: true,
         status: true,
         meetingReport: {
           select: {
@@ -144,7 +160,7 @@ export async function GET(request: Request) {
     });
 
     const synthesizedBookings = activeMeetings
-      .filter((m: any) => !existingRefMarkers.has(m.referenceId))
+      .filter((m: any) => !existingMeetingIds.has(m.id) && !existingRefMarkers.has(m.referenceId))
       .map((m: any) => {
         const mDateStr = formatDateIST(m.meetingDate);
         const derivedStatus =
@@ -162,10 +178,13 @@ export async function GET(request: Request) {
           phoneNumber: "N/A",
           meetingDate: m.meetingDate,
           meetingDateStr: mDateStr,
-          meetingCity: `${m.district}, ${m.state}`,
-          meetingSession: "Morning",
-          travelMode: "Car",
-          stayLocation: null,
+          village: m.villagePlace || null,
+          district: m.district,
+          state: m.state,
+          meetingCity: m.villagePlace ? `${m.villagePlace}, ${m.district}` : `${m.district}, ${m.state}`,
+          meetingSession: m.meetingSession || "Morning",
+          travelMode: m.travelMode || "Car",
+          stayLocation: m.stayLocation || null,
           status: derivedStatus,
           priority: "MEDIUM",
           queuePosition: 0,
@@ -184,7 +203,14 @@ export async function GET(request: Request) {
         return true;
       });
 
-    const combinedBookings = [...bookings, ...synthesizedBookings].sort((a, b) =>
+    const enrichedBookings = bookings.map((b: any) => ({
+      ...b,
+      village: b.meeting?.villagePlace || null,
+      district: b.meeting?.district || b.verificationSheet?.district || null,
+      state: b.meeting?.state || b.verificationSheet?.state || null,
+    }));
+
+    const combinedBookings = [...enrichedBookings, ...synthesizedBookings].sort((a, b) =>
       a.meetingDateStr.localeCompare(b.meetingDateStr)
     );
 

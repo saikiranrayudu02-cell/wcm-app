@@ -447,8 +447,13 @@ model Meeting {
   referenceId           String                   @unique @map("reference_id")
   meetingDate           DateTime                 @map("meeting_date")
   organizerName         String                   @map("organizer_name")
+  organizerPhone        String?                  @map("organizer_phone")
   state                 String                   @map("state")
   district              String                   @map("district")
+  villagePlace          String?                  @map("village_place")
+  meetingSession        String                   @default("Morning") @map("meeting_session")
+  travelMode            String                   @default("Car") @map("travel_mode")
+  stayLocation          String?                  @map("stay_location")
   
   createdById           String                   @map("created_by_id")
   createdBy             User                     @relation("CreatedMeetings", fields: [createdById], references: [id], onDelete: Restrict)
@@ -471,6 +476,8 @@ model Meeting {
   updatedAt             DateTime                 @updatedAt @map("updated_at")
 
   assignmentHistory     MeetingAssignmentHistory[]
+  attachments           MeetingAttachment[]
+  meetingBooking        MeetingBooking?
 
   @@index([state])
   @@index([district])
@@ -479,6 +486,22 @@ model Meeting {
   @@index([status])
   @@index([meetingDate])
   @@map("meetings")
+}
+
+model MeetingAttachment {
+  id           String   @id @default(uuid())
+  meetingId    String   @map("meeting_id")
+  meeting      Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  fileName     String   @map("file_name")
+  storagePath  String   @map("storage_path")
+  fileUrl      String   @map("file_url")
+  fileSize     Int      @map("file_size")
+  mimeType     String   @map("mime_type")
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([meetingId])
+  @@map("meeting_attachments")
 }
 
 model MeetingAssignmentHistory {
@@ -580,6 +603,8 @@ model OrganizationAuditLog {
 
 model MeetingBooking {
   id                  String               @id @default(uuid())
+  meetingId           String?              @unique @map("meeting_id")
+  meeting             Meeting?             @relation(fields: [meetingId], references: [id], onDelete: SetNull)
   verificationSheetId String?              @map("verification_sheet_id")
   verificationSheet   VerificationSheet?   @relation(fields: [verificationSheetId], references: [id], onDelete: SetNull)
   clientName          String               @map("client_name")

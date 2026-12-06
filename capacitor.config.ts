@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'WCM Outreach',
   webDir: 'public',
   server: {
-    url: 'https://wcm-outreach.vercel.app',
+    url: 'https://wcm-app-six.vercel.app',
     cleartext: true,
   },
   android: {

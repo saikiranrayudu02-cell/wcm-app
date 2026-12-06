@@ -105,6 +105,8 @@ export async function GET(request: Request) {
 
       return {
         id: sheet.id,
+        meetingId: sheet.meetingReport?.meetingAssignment?.id || null,
+        meetingReferenceId: sheet.meetingReport?.meetingAssignment?.referenceId || null,
         meetingReportId: sheet.meetingReportId,
         reportId: sheet.meetingReport.reportId,
         reportTitle: sheet.meetingReport.title,

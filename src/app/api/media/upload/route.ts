@@ -48,27 +48,44 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
-    if (!category || !["VERIFICATION_IMAGE", "EVALUATION_IMAGE", "EVALUATION_VIDEO"].includes(category)) {
+    if (
+      !category ||
+      !["VERIFICATION_IMAGE", "EVALUATION_IMAGE", "EVALUATION_VIDEO", "MEETING_ATTACHMENT"].includes(
+        category
+      )
+    ) {
       return NextResponse.json(
-        { error: "Invalid media category. Must be VERIFICATION_IMAGE, EVALUATION_IMAGE, or EVALUATION_VIDEO" },
+        {
+          error:
+            "Invalid media category. Must be VERIFICATION_IMAGE, EVALUATION_IMAGE, EVALUATION_VIDEO, or MEETING_ATTACHMENT",
+        },
         { status: 400 }
       );
     }
 
-    const expectedKind = category === "EVALUATION_VIDEO" ? "VIDEO" : "IMAGE";
+    if (category === "MEETING_ATTACHMENT" && user.role !== "ADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Only Administrators can attach meeting documents" },
+        { status: 403 }
+      );
+    }
+
+    const expectedKind =
+      category === "EVALUATION_VIDEO"
+        ? "VIDEO"
+        : category === "MEETING_ATTACHMENT"
+        ? "DOCUMENT"
+        : "IMAGE";
     const validation = validateMediaUpload(file.name, file.type, file.size, expectedKind);
 
     if (!validation.valid) {
       return NextResponse.json({ error: validation.error }, { status: 400 });
     }
 
-    // Determine storage folder structure according to requirements:
-    // verification-images/verification-id/fileName
-    // evaluation-images/evaluation-id/fileName
-    // evaluation-videos/evaluation-id/fileName
     let folder = "verification-images";
     if (category === "EVALUATION_IMAGE") folder = "evaluation-images";
     if (category === "EVALUATION_VIDEO") folder = "evaluation-videos";
+    if (category === "MEETING_ATTACHMENT") folder = "meeting-attachments";
 
     const sanitizedRecordId = recordId === "draft"
       ? `draft_${user.id}`

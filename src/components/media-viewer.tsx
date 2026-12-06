@@ -38,7 +38,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
 
   if (totalVisible === 0) {
     return (
-      <div className="p-4 rounded-xl border border-dashed border-white/10 bg-white/5 text-center text-xs text-indigo-200/50">
+      <div className="p-4 rounded-xl border border-dashed border-border bg-muted/40 text-center text-xs text-muted-foreground">
         No media uploaded for this record.
       </div>
     );
@@ -47,7 +47,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
   return (
     <div className="space-y-4 text-left">
       {title && (
-        <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+        <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">
           {title}
         </h4>
       )}
@@ -56,7 +56,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
       {showImages && images.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+            <span className="text-[11px] font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
               <ImageIcon className="h-3.5 w-3.5" />
               Photos ({images.length})
             </span>
@@ -67,7 +67,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
               <div
                 key={img.storagePath || idx}
                 onClick={() => setSelectedImage(img)}
-                className="group relative aspect-square rounded-xl overflow-hidden border border-white/15 bg-black/40 cursor-pointer shadow-sm hover:border-indigo-400 transition-all"
+                className="group relative aspect-square rounded-xl overflow-hidden border border-border bg-muted cursor-pointer shadow-sm hover:border-primary transition-all"
               >
                 <img
                   src={img.fileUrl}
@@ -91,7 +91,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
       {/* Videos Section */}
       {showVideos && videos.length > 0 && (
         <div className="space-y-2">
-          <span className="text-[11px] font-bold text-purple-300 uppercase tracking-wider flex items-center gap-1.5">
+          <span className="text-[11px] font-bold text-purple-600 dark:text-purple-300 uppercase tracking-wider flex items-center gap-1.5">
             <FileVideo className="h-3.5 w-3.5" />
             Video Recording ({videos.length})
           </span>
@@ -100,7 +100,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
             {videos.map((vid, idx) => (
               <div
                 key={vid.storagePath || idx}
-                className="rounded-xl overflow-hidden border border-white/15 bg-black/60 shadow-lg space-y-2 p-2"
+                className="rounded-xl overflow-hidden border border-border bg-card shadow-sm space-y-2 p-2"
               >
                 <video
                   src={vid.fileUrl}
@@ -108,9 +108,9 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
                   preload="metadata"
                   className="w-full max-h-72 object-contain rounded-lg bg-black"
                 />
-                <div className="flex items-center justify-between px-2 pb-1 text-xs text-slate-300">
+                <div className="flex items-center justify-between px-2 pb-1 text-xs text-foreground">
                   <span className="font-semibold truncate max-w-xs">{vid.fileName}</span>
-                  <span className="text-[10px] text-indigo-200/60 font-mono">
+                  <span className="text-[10px] text-muted-foreground font-mono">
                     {(vid.fileSize / (1024 * 1024)).toFixed(1)} MB
                   </span>
                 </div>
@@ -123,11 +123,11 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
       {/* Lightbox Modal */}
       {selectedImage && (
         <div
-          className="fixed inset-0 z-99999 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn"
+          className="fixed inset-0 z-99999 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
           onClick={() => setSelectedImage(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-slate-900 border border-white/20 rounded-2xl overflow-hidden shadow-2xl p-2"
+            className="relative max-w-4xl max-h-[90vh] bg-card border border-border rounded-2xl overflow-hidden shadow-2xl p-2"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
@@ -153,7 +153,7 @@ export function MediaViewer({ media = [], title, kind = "ALL" }: MediaViewerProp
               alt={selectedImage.fileName}
               className="max-h-[80vh] w-auto mx-auto rounded-xl object-contain"
             />
-            <div className="p-3 text-center text-xs text-slate-300 font-mono truncate">
+            <div className="p-3 text-center text-xs text-muted-foreground font-mono truncate">
               {selectedImage.fileName} ({(selectedImage.fileSize / (1024 * 1024)).toFixed(2)} MB)
             </div>
           </div>

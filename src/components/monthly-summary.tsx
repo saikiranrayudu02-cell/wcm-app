@@ -89,6 +89,7 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
     if (!searchTerm.trim()) return rawList;
     const q = searchTerm.toLowerCase();
     return rawList.filter((m: any) => 
+      (m.meetingReferenceId || "").toLowerCase().includes(q) ||
       m.reportId?.toLowerCase().includes(q) ||
       m.churchMinistryName?.toLowerCase().includes(q) ||
       m.location?.toLowerCase().includes(q) ||
@@ -143,7 +144,7 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
               className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/20"
             >
               {months.map((m) => (
-                <option key={m.value} value={m.value} className="bg-slate-900 text-white">
+                <option key={m.value} value={m.value}>
                   {m.label}
                 </option>
               ))}
@@ -160,7 +161,7 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
               className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/20"
             >
               {years.map((y) => (
-                <option key={y} value={y} className="bg-slate-900 text-white">
+                <option key={y} value={y}>
                   {y}
                 </option>
               ))}
@@ -195,13 +196,13 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
 
         <div className="flex items-center gap-3 text-xs font-semibold text-slate-400">
           {role === "STATE_LEADER" && (
-            <span className="px-3 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-              State: <strong className="text-white">{user?.state || "All"}</strong>
+            <span className="px-3 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-700 dark:text-indigo-400">
+              State: <strong className="text-foreground">{user?.state || "All"}</strong>
             </span>
           )}
           {role === "ZONE_LEADER" && (
-            <span className="px-3 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-              Zone: <strong className="text-white">{user?.zone || "All"}</strong>
+            <span className="px-3 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-700 dark:text-indigo-400">
+              Zone: <strong className="text-foreground">{user?.zone || "All"}</strong>
             </span>
           )}
           {role === "ADMIN" && (
@@ -393,13 +394,13 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
                       return (
                         <div key={d.month} className="group relative flex flex-col items-center gap-1 h-full justify-end">
                           {/* Tooltip */}
-                          <div className="absolute bottom-full mb-2 hidden group-hover:flex flex-col bg-slate-800 text-white rounded-xl p-2.5 text-[10px] font-bold shadow-lg z-20 w-28 text-center pointer-events-none">
-                            <p className="border-b border-slate-700 pb-1 mb-1 uppercase tracking-wider text-white">
+                          <div className="absolute bottom-full mb-2 hidden group-hover:flex flex-col bg-popover text-popover-foreground border border-border rounded-xl p-2.5 text-[10px] font-bold shadow-lg z-20 w-28 text-center pointer-events-none">
+                            <p className="border-b border-border pb-1 mb-1 uppercase tracking-wider text-foreground">
                               {d.month} {selectedYear}
                             </p>
-                            <p className="text-sky-300">Meetings: {d.meetings}</p>
-                            <p className="text-indigo-300">Headcount: {d.attendees}</p>
-                            <p className="text-purple-300">Followers: {d.followers || 0}</p>
+                            <p className="text-sky-600 dark:text-sky-300">Meetings: {d.meetings}</p>
+                            <p className="text-indigo-600 dark:text-indigo-300">Headcount: {d.attendees}</p>
+                            <p className="text-purple-600 dark:text-purple-300">Followers: {d.followers || 0}</p>
                           </div>
 
                           {/* Dual Bars */}
@@ -423,14 +424,14 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
                   </div>
 
                   {/* Month Labels */}
-                  <div className="grid grid-cols-12 gap-1.5 sm:gap-3 pt-2 text-[10px] sm:text-xs font-bold text-slate-400 uppercase text-center">
+                  <div className="grid grid-cols-12 gap-1.5 sm:gap-3 pt-2 text-[10px] sm:text-xs font-bold text-muted-foreground uppercase text-center">
                     {barChartData.map((d: any) => {
                       const isCurrent = d.month === getSelectedMonthName().slice(0, 3);
                       return (
                         <span 
                           key={d.month} 
-                          className={`truncate cursor-pointer hover:text-white transition-colors ${
-                            isCurrent ? "text-indigo-400 font-black" : ""
+                          className={`truncate cursor-pointer hover:text-foreground transition-colors ${
+                            isCurrent ? "text-primary font-black" : ""
                           }`}
                         >
                           {d.month}
@@ -508,7 +509,7 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
                         <td className="px-4 py-3.5">
                           <div className="flex flex-col">
                             <span className="font-mono text-indigo-500 dark:text-indigo-400 font-black text-[11px]">
-                              {m.reportId}
+                              {m.meetingReferenceId || m.reportId}
                             </span>
                             <span className="font-bold text-slate-800 dark:text-white text-xs mt-0.5">
                               {m.churchMinistryName || m.title}
@@ -571,10 +572,10 @@ export function MonthlySummary({ role, user, language }: MonthlySummaryProps) {
                           <div className="flex flex-col gap-1 max-w-44">
                             <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold w-fit ${
                               m.overallMeetingOutcome === "Exceptional" 
-                                ? "bg-emerald-500/20 text-emerald-300"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                 : m.overallMeetingOutcome === "Very Good"
-                                ? "bg-indigo-500/20 text-indigo-300"
-                                : "bg-slate-500/20 text-slate-300"
+                                ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                                : "bg-muted text-muted-foreground"
                             }`}>
                               {m.overallMeetingOutcome}
                             </span>

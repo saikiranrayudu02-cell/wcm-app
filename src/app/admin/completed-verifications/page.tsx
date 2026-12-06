@@ -226,7 +226,7 @@ export default function CompletedVerificationsPage() {
                     <div key={record.id} className="p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary uppercase">
-                          {record.reportId}
+                          {record.meetingReferenceId || record.reportId}
                         </span>
                         {!latest ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-foreground/5 text-foreground/50 border border-border/40">
@@ -326,7 +326,7 @@ export default function CompletedVerificationsPage() {
                             <div className="flex flex-col gap-0.5">
                               <div className="flex items-center gap-2">
                                 <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary uppercase">
-                                  {record.reportId}
+                                  {record.meetingReferenceId || record.reportId}
                                 </span>
                                 <span className="font-bold text-foreground text-xs truncate max-w-45">
                                   {record.churchMinistryName || "Ministry Partner"}
@@ -470,7 +470,7 @@ export default function CompletedVerificationsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-primary/10 text-primary">
-                      {selectedRecord.reportId}
+                      {selectedRecord.meetingReferenceId || selectedRecord.reportId}
                     </span>
                     <span className="text-xs font-bold text-emerald-500 uppercase tracking-wider">
                       ✓ Approved & Completed

@@ -41,6 +41,7 @@ export function FormTrackingTable({
   const filteredReports = reports.filter((r) => {
     const matchesSearch =
       !search.trim() ||
+      (r.meetingReferenceId || "").toLowerCase().includes(search.toLowerCase()) ||
       r.reportId?.toLowerCase().includes(search.toLowerCase()) ||
       r.title?.toLowerCase().includes(search.toLowerCase()) ||
       r.coordinatorName?.toLowerCase().includes(search.toLowerCase()) ||
@@ -168,10 +169,10 @@ export function FormTrackingTable({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="font-mono text-xs font-black text-primary">
-                      {r.reportId}
+                      {r.meetingReferenceId || r.reportId}
                     </span>
                     <h4 className="text-sm font-bold text-foreground mt-0.5">
-                      {r.title || `Outreach Meeting ${r.reportId}`}
+                      {r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}
                     </h4>
                     <span className="text-[10px] text-foreground/50 font-semibold block">
                       Coordinator: {r.coordinatorName || r.leader?.username || "Leader"}
@@ -252,8 +253,8 @@ export function FormTrackingTable({
                     className="hover:bg-accent/30 transition-colors cursor-pointer"
                   >
                     <td className="px-5 py-4">
-                      <div className="font-mono text-xs font-black text-primary">{r.reportId}</div>
-                      <div className="text-xs font-bold text-foreground mt-0.5">{r.title || `Outreach Meeting ${r.reportId}`}</div>
+                      <div className="font-mono text-xs font-black text-primary">{r.meetingReferenceId || r.reportId}</div>
+                      <div className="text-xs font-bold text-foreground mt-0.5">{r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}</div>
                     </td>
                     <td className="px-5 py-4">
                       <div className="text-xs font-bold text-foreground">{r.meetingDates || "N/A"}</div>

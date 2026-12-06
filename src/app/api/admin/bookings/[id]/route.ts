@@ -133,18 +133,26 @@ export async function PATCH(
             const year = new Date().getFullYear();
             const count = await tx.meeting.count();
             const refId = `MTG-${year}-${String(count + 1).padStart(5, "0")}-${Math.floor(100 + Math.random() * 900)}`;
+            const initialStatus =
+              leader.role === "COORDINATOR"
+                ? "FORWARDED_TO_COORDINATOR"
+                : "ASSIGNED_TO_LEADER";
             createdMeeting = await tx.meeting.create({
               data: {
                 referenceId: refId,
                 meetingDate: parsedTargetIST.date,
                 organizerName: existingBooking.clientName,
+                organizerPhone: existingBooking.phoneNumber !== "N/A" ? existingBooking.phoneNumber : null,
                 state: updateFields.state,
                 district: updateFields.district,
+                meetingSession: targetSession || "Morning",
+                travelMode: existingBooking.travelMode || "Car",
+                stayLocation: existingBooking.stayLocation || null,
                 createdById: user.id,
                 currentAssigneeId: leader.id,
                 currentAssigneeRole: leader.role,
                 originalLeaderId: leader.id,
-                status: "ASSIGNED_TO_LEADER",
+                status: initialStatus,
                 remarks: reason || `Reassigned from Hold date ${oldDateStr}`,
               },
             });
@@ -155,7 +163,7 @@ export async function PATCH(
                 newRole: leader.role,
                 assignedById: user.id,
                 assignmentAction: "INITIAL_ADMIN_ASSIGNMENT",
-                status: "ASSIGNED_TO_LEADER",
+                status: initialStatus,
                 remarks: `Hold request from ${oldDateStr} assigned to ${targetDateStr}`,
               },
             });
@@ -176,6 +184,7 @@ export async function PATCH(
         const reassigned = await tx.meetingBooking.update({
           where: { id },
           data: {
+            meetingId: createdMeeting?.id || existingBooking.meetingId || null,
             status: "WORK_IN_PROGRESS",
             meetingDateStr: targetDateStr,
             meetingDate: parsedTargetIST.date,

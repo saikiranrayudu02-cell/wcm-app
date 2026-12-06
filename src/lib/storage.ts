@@ -15,20 +15,29 @@ export const ALLOWED_VIDEO_MIME_TYPES = [
   "video/webm",
 ];
 
+export const ALLOWED_DOCUMENT_MIME_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "text/plain",
+  ...ALLOWED_IMAGE_MIME_TYPES,
+];
+
 export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 export const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
+export const MAX_DOCUMENT_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
 export interface MediaUploadValidation {
   valid: boolean;
   error?: string;
-  mediaType?: "IMAGE" | "VIDEO";
+  mediaType?: "IMAGE" | "VIDEO" | "DOCUMENT";
 }
 
 export function validateMediaUpload(
   fileName: string,
   mimeType: string,
   fileSize: number,
-  expectedKind: "IMAGE" | "VIDEO"
+  expectedKind: "IMAGE" | "VIDEO" | "DOCUMENT"
 ): MediaUploadValidation {
   const cleanMime = (mimeType || "").toLowerCase();
   const ext = fileName.split(".").pop()?.toLowerCase() || "";
@@ -67,6 +76,24 @@ export function validateMediaUpload(
       };
     }
     return { valid: true, mediaType: "VIDEO" };
+  }
+
+  if (expectedKind === "DOCUMENT") {
+    const isDocMime = ALLOWED_DOCUMENT_MIME_TYPES.includes(cleanMime);
+    const isDocExt = ["pdf", "doc", "docx", "txt", "jpg", "jpeg", "png", "webp"].includes(ext);
+    if (!isDocMime && !isDocExt) {
+      return {
+        valid: false,
+        error: "Invalid document format. Supported: PDF, DOC, DOCX, TXT, JPG, PNG, WEBP.",
+      };
+    }
+    if (fileSize > MAX_DOCUMENT_SIZE_BYTES) {
+      return {
+        valid: false,
+        error: `Document size exceeds the 10MB limit (File is ${(fileSize / (1024 * 1024)).toFixed(1)}MB).`,
+      };
+    }
+    return { valid: true, mediaType: "DOCUMENT" };
   }
 
   return { valid: false, error: "Unsupported media category" };

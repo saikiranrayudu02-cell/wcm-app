@@ -249,11 +249,16 @@ export async function POST(
         });
       }
 
-      if (allThreeApproved && report.verificationSheet) {
+      if (allThreeApproved && (report.verificationSheet || report.meetingAssignment)) {
         await tx.meetingBooking.updateMany({
           where: {
             OR: [
-              { verificationSheetId: report.verificationSheet.id },
+              ...(report.meetingAssignment?.id
+                ? [{ meetingId: report.meetingAssignment.id }]
+                : []),
+              ...(report.verificationSheet?.id
+                ? [{ verificationSheetId: report.verificationSheet.id }]
+                : []),
               ...(report.meetingAssignment?.referenceId
                 ? [{ additionalNotes: { contains: `MTG:${report.meetingAssignment.referenceId}` } }]
                 : []),

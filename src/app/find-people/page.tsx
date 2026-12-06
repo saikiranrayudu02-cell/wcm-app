@@ -755,20 +755,20 @@ export default function FindPeoplePage() {
             onClick={() => setViewingImage(null)}
           >
             <div 
-              className="relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col text-white animate-modal"
+              className="relative w-full max-w-lg bg-card border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col text-foreground animate-modal"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-center justify-between p-4 px-6 border-b border-slate-800">
+              <div className="flex items-center justify-between p-4 px-6 border-b border-border">
                 <div className="min-w-0">
                   <h3 className="text-sm font-black truncate">{viewingImage.name || viewingImage.username}</h3>
-                  <p className="text-[10px] text-slate-400 font-semibold truncate">
+                  <p className="text-[10px] text-muted-foreground font-semibold truncate">
                     @{viewingImage.username} &bull; {formatRoleName(viewingImage.role)}
                   </p>
                 </div>
                 <button
                   onClick={() => setViewingImage(null)}
-                  className="rounded-xl p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  className="rounded-xl p-1.5 bg-muted hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                   title="Close Image Viewer"
                 >
                   <X className="h-5 w-5" />
@@ -776,21 +776,21 @@ export default function FindPeoplePage() {
               </div>
 
               {/* Full Image Container */}
-              <div className="p-6 flex items-center justify-center bg-black/50 min-h-65 max-h-[60vh] overflow-hidden">
+              <div className="p-6 flex items-center justify-center bg-muted/50 min-h-65 max-h-[60vh] overflow-hidden">
                 <img
                   src={viewingImage.imageUrl}
                   alt={viewingImage.name || viewingImage.username}
-                  className="max-h-[50vh] max-w-full rounded-2xl object-contain shadow-2xl border border-white/10"
+                  className="max-h-[50vh] max-w-full rounded-2xl object-contain shadow-xl border border-border"
                 />
               </div>
 
               {/* Download Prompt / Action Bar */}
-              <div className="p-5 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="p-5 border-t border-border bg-card flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="text-center sm:text-left">
-                  <p className="text-xs font-bold text-slate-200">
+                  <p className="text-xs font-bold text-foreground">
                     High-Resolution Profile Photo
                   </p>
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[10px] text-muted-foreground">
                     Would you like to download this profile picture to your device?
                   </p>
                 </div>
@@ -798,14 +798,14 @@ export default function FindPeoplePage() {
                 <div className="flex items-center gap-2 w-full sm:w-auto">
                   <button
                     onClick={() => handleDownloadImage(viewingImage)}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all active:scale-[0.98] cursor-pointer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all active:scale-[0.98] cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
                     Download Photo
                   </button>
                   <button
                     onClick={() => setViewingImage(null)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-800 hover:bg-slate-800 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl border border-border hover:bg-accent text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                   >
                     Close
                   </button>
