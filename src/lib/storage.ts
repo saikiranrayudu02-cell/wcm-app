@@ -1,21 +1,4 @@
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
-
-let _supabaseStorage: SupabaseClient | null = null;
-
-function getSupabaseStorage(): SupabaseClient {
-  if (_supabaseStorage) return _supabaseStorage;
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    "https://kzriewsievciwhicbudg.supabase.co";
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "";
-  if (!supabaseKey) {
-    throw new Error(
-      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not configured for media storage."
-    );
-  }
-  _supabaseStorage = createClient(supabaseUrl, supabaseKey);
-  return _supabaseStorage;
-}
+import { prisma } from "@/lib/prisma";
 
 export const BUCKET_NAME = "wcm-media";
 
@@ -92,46 +75,48 @@ export function validateMediaUpload(
 export async function uploadToStorage(
   buffer: Buffer | Uint8Array,
   storagePath: string,
-  contentType: string
+  contentType: string,
+  fileName?: string
 ): Promise<{ path: string; publicUrl: string }> {
-  const client = getSupabaseStorage();
-  const { data, error } = await client.storage
-    .from(BUCKET_NAME)
-    .upload(storagePath, buffer, {
-      contentType,
-      upsert: true,
-    });
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  const resolvedFileName =
+    fileName || storagePath.split("/").pop() || "upload-file";
 
-  if (error) {
-    console.error("Supabase storage upload error:", error);
-    throw new Error(`Storage upload failed: ${error.message}`);
-  }
-
-  const { data: publicUrlData } = client.storage
-    .from(BUCKET_NAME)
-    .getPublicUrl(storagePath);
+  const saved = await (prisma as any).storedMedia.upsert({
+    where: { storagePath },
+    create: {
+      storagePath,
+      fileName: resolvedFileName,
+      mimeType: contentType || "application/octet-stream",
+      fileSize: bytes.length,
+      data: bytes,
+    },
+    update: {
+      fileName: resolvedFileName,
+      mimeType: contentType || "application/octet-stream",
+      fileSize: bytes.length,
+      data: bytes,
+    },
+    select: {
+      id: true,
+      storagePath: true,
+    },
+  });
 
   return {
-    path: data.path,
-    publicUrl: publicUrlData.publicUrl,
+    path: saved.storagePath,
+    publicUrl: `/api/media/file/${saved.id}`,
   };
 }
 
 export async function deleteFromStorage(storagePath: string): Promise<boolean> {
   try {
-    const client = getSupabaseStorage();
-    const { error } = await client.storage
-      .from(BUCKET_NAME)
-      .remove([storagePath]);
-
-    if (error) {
-      console.warn("Storage deletion warning:", error.message);
-      return false;
-    }
+    await (prisma as any).storedMedia.deleteMany({
+      where: { storagePath },
+    });
     return true;
   } catch (err) {
-    console.warn("Storage deletion exception:", err);
+    console.warn("Neon DB media deletion warning:", err);
     return false;
   }
 }
-

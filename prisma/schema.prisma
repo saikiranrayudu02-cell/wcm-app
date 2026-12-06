@@ -665,5 +665,19 @@ model EvaluationMedia {
   @@map("evaluation_media")
 }
 
+model StoredMedia {
+  id          String   @id @default(uuid())
+  storagePath String   @unique @map("storage_path")
+  fileName    String   @map("file_name")
+  mimeType    String   @map("mime_type")
+  fileSize    Int      @map("file_size")
+  data        Bytes    @map("data")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([storagePath])
+  @@map("stored_media")
+}
+
+
 
 

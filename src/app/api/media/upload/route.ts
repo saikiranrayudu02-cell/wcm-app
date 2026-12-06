@@ -80,7 +80,12 @@ export async function POST(request: Request) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const { path, publicUrl } = await uploadToStorage(buffer, storagePath, file.type || "application/octet-stream");
+    const { path, publicUrl } = await uploadToStorage(
+      buffer,
+      storagePath,
+      file.type || "application/octet-stream",
+      file.name
+    );
 
     return NextResponse.json({
       success: true,
