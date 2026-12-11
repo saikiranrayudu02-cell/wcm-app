@@ -24,6 +24,8 @@ import { NavigationDrawer } from "./NavigationDrawer";
 import { NotificationCenter } from "./NotificationCenter";
 import { UserMenu } from "./UserMenu";
 import { LogoutDialog } from "./LogoutDialog";
+import { NativeBridgeProvider } from "@/components/native/NativeBridgeProvider";
+import { deregisterPushDeviceOnLogout } from "@/lib/native/native-notification-manager";
 
 // Module-level timestamp to avoid redundant session calls across rapid client-side route transitions
 let lastSessionVerifiedAt = 0;
@@ -173,6 +175,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
     if (isLoggingOut) return;
     try {
       setIsLoggingOut(true);
+      await deregisterPushDeviceOnLogout().catch(() => {});
       const res: any = await authClient.signOut();
       if (res?.error) {
         toast.error(res.error.message || "Logout failed. Please try again.");
@@ -259,6 +262,11 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0">
+        <NativeBridgeProvider
+          user={user}
+          theme={theme}
+          onRefreshNotifications={() => fetchNotifications()}
+        />
         {/* Top App Bar */}
         <header className="sticky top-0 z-[var(--z-header,20)] border-b border-border bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl pt-[var(--sat)]">
           <MobileHeader

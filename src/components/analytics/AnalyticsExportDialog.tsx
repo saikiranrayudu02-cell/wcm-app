@@ -5,6 +5,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { Download, FileSpreadsheet, FileText, Loader2, Printer, X } from "lucide-react";
 import { toast } from "sonner";
+import { saveOrShareBinaryFile, triggerNativeHaptic } from "@/lib/native/native-downloads";
 import {
   AnalyticsQueryFilters,
   DetailedMeetingRecord,
@@ -83,12 +84,12 @@ export function AnalyticsExportDialog({
       const blob = new Blob([[headers.map(escapeCsv).join(","), ...rows].join("\n")], {
         type: "text/csv;charset=utf-8;",
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `wcm-analytics-page-${data.period.startDateStr}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveOrShareBinaryFile({
+        blob,
+        fileName: `wcm-analytics-page-${data.period.startDateStr}.csv`,
+        shareTitle: "WCM Analytics CSV Export",
+      });
+      await triggerNativeHaptic("light");
       toast.success(`Exported ${targetRecords.length} visible row(s) as CSV`);
       onClose();
       return;
@@ -100,12 +101,12 @@ export function AnalyticsExportDialog({
       const res = await fetch(`/api/analytics/export?${qs}&format=${format}`);
       if (!res.ok) throw new Error("Export failed");
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `wcm-analytics-${data.period.startDateStr}-to-${data.period.endDateStr}.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveOrShareBinaryFile({
+        blob,
+        fileName: `wcm-analytics-${data.period.startDateStr}-to-${data.period.endDateStr}.${format}`,
+        shareTitle: `WCM Analytics ${format.toUpperCase()} Report`,
+      });
+      await triggerNativeHaptic("light");
       toast.success(`Downloaded ${format.toUpperCase()} report`);
       onClose();
     } catch {
@@ -115,7 +116,7 @@ export function AnalyticsExportDialog({
     }
   };
 
-  const handlePdfExport = () => {
+  const handlePdfExport = async () => {
     try {
       setDownloading("pdf");
       const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
@@ -226,7 +227,13 @@ export function AnalyticsExportDialog({
         },
       });
 
-      doc.save(`wcm-ministry-intelligence-${data.period.startDateStr}.pdf`);
+      const pdfBlob = doc.output("blob");
+      await saveOrShareBinaryFile({
+        blob: pdfBlob,
+        fileName: `wcm-ministry-intelligence-${data.period.startDateStr}.pdf`,
+        shareTitle: "WCM Ministry Intelligence PDF Report",
+      });
+      await triggerNativeHaptic("light");
       toast.success("PDF report downloaded");
       onClose();
     } catch {

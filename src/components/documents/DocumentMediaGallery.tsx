@@ -18,6 +18,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { MediaItem } from "@/lib/form-schemas";
+import { isNativeAndroid } from "@/lib/native/platform";
+import { captureNativePhoto } from "@/lib/native/native-media";
 
 interface UploadTask {
   localId: string;
@@ -273,7 +275,20 @@ export function DocumentMediaGallery({
             />
             <button
               type="button"
-              onClick={() => cameraInputRef.current?.click()}
+              onClick={async () => {
+                if (isNativeAndroid()) {
+                  try {
+                    const photoFile = await captureNativePhoto();
+                    if (photoFile) {
+                      uploadFile(photoFile);
+                      return;
+                    }
+                  } catch {
+                    // User cancelled or camera unavailable; fallback to system file input if needed
+                  }
+                }
+                cameraInputRef.current?.click();
+              }}
               className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#101F33] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer sm:hidden"
             >
               <Camera className="h-3.5 w-3.5 text-[#173B70] dark:text-[#B99A60]" />

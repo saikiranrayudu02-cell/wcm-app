@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { syncBookingForVerification } from "@/lib/booking-sync";
 import { resolveMeetingReport } from "@/lib/meeting-workflow";
+import { dispatchPushForNotifications, PushDispatchTarget } from "@/lib/notifications/push-notification-service";
+import { resolveNotificationRoute } from "@/lib/notifications/notification-events";
 
 export async function POST(
   request: Request,
@@ -156,6 +158,7 @@ export async function POST(
 
     const now = new Date();
 
+    const pushTargets: PushDispatchTarget[] = [];
     await prisma.$transaction(async (tx) => {
       // 1. Atomic conditional update on the individual form to prevent concurrent stage-skipping
       if (targetFormKey === "VERIFICATION") {
@@ -285,16 +288,84 @@ export async function POST(
         });
       }
 
-      // 5. Send notifications
-      const notifTitle = `${targetFormKey} Form: ${nextFormStatus.replace(/_/g, " ")}`;
-      await tx.notification.create({
+      // 5. Send notifications (persisted in transaction, pushed after commit)
+      const officialRef = report.meetingAssignment?.referenceId || report.reportId;
+      const reviewEventType = `${targetFormKey}_${nextFormStatus === "COMPLETED" ? "APPROVED" : nextFormStatus}`;
+      const coordTargetUrl = resolveNotificationRoute({
+        role: "COORDINATOR",
+        eventType: reviewEventType,
+        meetingId: report.id,
+        formType: targetFormKey,
+      });
+
+      const isVerificationUnlock = targetFormKey === "VERIFICATION" && nextFormStatus === "COMPLETED";
+      const notifTitle = isVerificationUnlock
+        ? `Verification Approved (${officialRef})`
+        : `${targetFormKey} Form: ${nextFormStatus.replace(/_/g, " ")}`;
+      const notifMsg = isVerificationUnlock
+        ? `Verification for ${officialRef} received final Admin approval. Attendance and Evaluation forms are now unlocked.`
+        : `${auditDetails}${comment ? ` Comment: "${comment}"` : ""}`;
+
+      const coordNotif = await tx.notification.create({
         data: {
           recipientId: report.leaderId,
           senderId: sessionUser.id,
           title: notifTitle,
-          message: `${auditDetails}${comment ? ` Comment: "${comment}"` : ""}`,
+          message: notifMsg,
+          category: "APPROVALS",
+          eventType: reviewEventType,
+          meetingId: report.id,
+          meetingReferenceId: officialRef,
+          formType: targetFormKey,
+          targetUrl: coordTargetUrl,
+          deliveryStatus: "QUEUED",
         },
+        select: { id: true },
       });
+      pushTargets.push({
+        notificationId: coordNotif.id,
+        recipientId: report.leaderId,
+        title: notifTitle,
+        body: notifMsg,
+        category: "APPROVALS",
+        eventType: reviewEventType,
+        meetingId: report.id,
+        meetingReferenceId: officialRef,
+        formType: targetFormKey,
+        targetUrl: coordTargetUrl,
+      });
+
+      if (allThreeApproved) {
+        const compTitle = `Meeting Completed (${officialRef})`;
+        const compMsg = `All three forms for ${officialRef} have received final Admin approval and the meeting is now completed.`;
+        const compNotif = await tx.notification.create({
+          data: {
+            recipientId: report.leaderId,
+            senderId: sessionUser.id,
+            title: compTitle,
+            message: compMsg,
+            category: "APPROVALS",
+            eventType: "MEETING_COMPLETED",
+            eventKey: `MEETING_COMPLETED_${report.id}_${report.leaderId}`,
+            meetingId: report.id,
+            meetingReferenceId: officialRef,
+            targetUrl: `/coordinator/report/${report.id}`,
+            deliveryStatus: "QUEUED",
+          },
+          select: { id: true },
+        });
+        pushTargets.push({
+          notificationId: compNotif.id,
+          recipientId: report.leaderId,
+          title: compTitle,
+          body: compMsg,
+          category: "APPROVALS",
+          eventType: "MEETING_COMPLETED",
+          meetingId: report.id,
+          meetingReferenceId: officialRef,
+          targetUrl: `/coordinator/report/${report.id}`,
+        });
+      }
 
       // Forwarding notifications
       if (nextFormStatus === "FORWARDED_TO_STATE") {
@@ -319,13 +390,36 @@ export async function POST(
           },
         });
         for (const sl of stateLeaders) {
-          await tx.notification.create({
+          const slTitle = `Pending Review: ${targetFormKey} Form (${officialRef})`;
+          const slMsg = `${officialRef} ${targetFormKey} Form was forwarded to you for State review by ${sessionUser.username}.`;
+          const slUrl = "/state-leader/dashboard";
+          const slNotif = await tx.notification.create({
             data: {
               recipientId: sl.id,
               senderId: sessionUser.id,
-              title: `Pending Review: ${targetFormKey} Form (${report.reportId})`,
-              message: `${report.reportId} ${targetFormKey} Form was forwarded to you for State review by ${sessionUser.username}.`,
+              title: slTitle,
+              message: slMsg,
+              category: "APPROVALS",
+              eventType: reviewEventType,
+              meetingId: report.id,
+              meetingReferenceId: officialRef,
+              formType: targetFormKey,
+              targetUrl: slUrl,
+              deliveryStatus: "QUEUED",
             },
+            select: { id: true },
+          });
+          pushTargets.push({
+            notificationId: slNotif.id,
+            recipientId: sl.id,
+            title: slTitle,
+            body: slMsg,
+            category: "APPROVALS",
+            eventType: reviewEventType,
+            meetingId: report.id,
+            meetingReferenceId: officialRef,
+            formType: targetFormKey,
+            targetUrl: slUrl,
           });
         }
       } else if (nextFormStatus === "FORWARDED_TO_ADMIN") {
@@ -333,17 +427,46 @@ export async function POST(
           where: { role: "ADMIN", isActive: true },
         });
         for (const adminUser of admins) {
-          await tx.notification.create({
+          const admTitle = `Pending Admin Approval: ${targetFormKey} Form (${officialRef})`;
+          const admMsg = `${officialRef} ${targetFormKey} Form was forwarded to Admin review by ${sessionUser.username}.`;
+          const admUrl = "/admin/dashboard";
+          const admNotif = await tx.notification.create({
             data: {
               recipientId: adminUser.id,
               senderId: sessionUser.id,
-              title: `Pending Admin Approval: ${targetFormKey} Form (${report.reportId})`,
-              message: `${report.reportId} ${targetFormKey} Form was forwarded to Admin review by ${sessionUser.username}.`,
+              title: admTitle,
+              message: admMsg,
+              category: "APPROVALS",
+              eventType: reviewEventType,
+              meetingId: report.id,
+              meetingReferenceId: officialRef,
+              formType: targetFormKey,
+              targetUrl: admUrl,
+              deliveryStatus: "QUEUED",
             },
+            select: { id: true },
+          });
+          pushTargets.push({
+            notificationId: admNotif.id,
+            recipientId: adminUser.id,
+            title: admTitle,
+            body: admMsg,
+            category: "APPROVALS",
+            eventType: reviewEventType,
+            meetingId: report.id,
+            meetingReferenceId: officialRef,
+            formType: targetFormKey,
+            targetUrl: admUrl,
           });
         }
       }
     }, { maxWait: 20000, timeout: 30000 });
+
+    if (pushTargets.length > 0) {
+      await dispatchPushForNotifications(pushTargets).catch((err) =>
+        console.warn("Review push warning:", err)
+      );
+    }
 
     return NextResponse.json({
       message: `${targetFormKey} Form status updated to ${nextFormStatus}`,

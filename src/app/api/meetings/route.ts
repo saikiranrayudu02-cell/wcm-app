@@ -4,6 +4,8 @@ import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 import { isValidState, isValidDistrict } from "@/lib/geographic";
 import { parseAuthoritativeDateIST } from "@/lib/date-ist";
+import { dispatchPushForNotifications } from "@/lib/notifications/push-notification-service";
+import { resolveNotificationRoute } from "@/lib/notifications/notification-events";
 
 export const dynamic = "force-dynamic";
 
@@ -457,6 +459,15 @@ export async function POST(request: Request) {
       });
 
       const cityLabel = villagePlace ? `${villagePlace}, ${district}` : `${district}, ${state}`;
+      const notifTargetUrl = resolveNotificationRoute({
+        role: selectedLeader.role,
+        eventType: "MEETING_ASSIGNED",
+        meetingId: createdMeeting.id,
+      });
+      const notifTitle = `New Meeting Assigned: ${referenceId}`;
+      const notifBody = `Admin assigned you a new outreach meeting organized by "${organizerName}" in ${district}, ${state} scheduled for ${parsedDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`;
+
+      let createdNotifId = "";
       const postCreateOps: Promise<any>[] = [
         tx.meetingAssignmentHistory.create({
           data: {
@@ -469,14 +480,26 @@ export async function POST(request: Request) {
             remarks: remarks || `Assigned to ${String(selectedLeader.role).replace(/_/g, " ")} by Admin`,
           },
         }),
-        tx.notification.create({
-          data: {
-            recipientId: selectedLeader.id,
-            senderId: adminId,
-            title: `New Meeting Assigned: ${referenceId}`,
-            message: `Admin assigned you a new outreach meeting organized by "${organizerName}" in ${district}, ${state} scheduled for ${parsedDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`,
-          },
-        }),
+        tx.notification
+          .create({
+            data: {
+              recipientId: selectedLeader.id,
+              senderId: adminId,
+              title: notifTitle,
+              message: notifBody,
+              category: "ASSIGNMENTS",
+              eventType: "MEETING_ASSIGNED",
+              eventKey: `MEETING_ASSIGNED_${createdMeeting.id}_${selectedLeader.id}`,
+              meetingId: createdMeeting.id,
+              meetingReferenceId: referenceId,
+              targetUrl: notifTargetUrl,
+              deliveryStatus: "QUEUED",
+            },
+            select: { id: true },
+          })
+          .then((n: { id: string }) => {
+            createdNotifId = n.id;
+          }),
         tx.meetingBooking.create({
           data: {
             meetingId: createdMeeting.id,
@@ -515,8 +538,29 @@ export async function POST(request: Request) {
 
       await Promise.all(postCreateOps);
 
-      return { meeting: createdMeeting };
+      return {
+        meeting: createdMeeting,
+        pushTarget: createdNotifId
+          ? {
+              notificationId: createdNotifId,
+              recipientId: selectedLeader.id,
+              title: notifTitle,
+              body: notifBody,
+              category: "ASSIGNMENTS" as const,
+              eventType: "MEETING_ASSIGNED",
+              meetingId: createdMeeting.id,
+              meetingReferenceId: referenceId,
+              targetUrl: notifTargetUrl,
+            }
+          : null,
+      };
     }, { maxWait: 10000, timeout: 30000 });
+
+    if (txResult.pushTarget) {
+      await dispatchPushForNotifications([txResult.pushTarget]).catch((err) =>
+        console.warn("Meeting assignment push warning:", err)
+      );
+    }
 
     if (txResult.conflict) {
       return NextResponse.json(

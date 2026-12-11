@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
+import { dispatchWorkflowNotification } from "@/lib/notifications/notification-service";
 
 export const dynamic = "force-dynamic";
 
@@ -56,14 +57,16 @@ export async function PUT(
       },
     });
 
-    // Create an automatic notification for the leader
-    await prisma.notification.create({
-      data: {
-        recipientId: updated.leaderId,
-        senderId: session.user.id,
-        title: `Meeting Proposal ${validatedData.status === "APPROVED" ? "APPROVED" : "REJECTED"}`,
-        message: `Your meeting proposal for "${updated.meetingDates}" at "${updated.location}" has been ${validatedData.status === "APPROVED" ? "approved" : "rejected"}.${validatedData.adminFeedback ? ` Comments: "${validatedData.adminFeedback}"` : ""}`,
-      },
+    // Create an automatic persistent + push notification for the leader
+    await dispatchWorkflowNotification({
+      recipientIds: [updated.leaderId],
+      senderId: session.user.id,
+      title: `Meeting Proposal ${validatedData.status === "APPROVED" ? "APPROVED" : "REJECTED"}`,
+      message: `Your meeting proposal for "${updated.meetingDates}" at "${updated.location}" has been ${validatedData.status === "APPROVED" ? "approved" : "rejected"}.${validatedData.adminFeedback ? ` Comments: "${validatedData.adminFeedback}"` : ""}`,
+      category: "APPROVALS",
+      eventType: validatedData.status === "APPROVED" ? "CONFIRMATION_APPROVED" : "CONFIRMATION_REJECTED",
+      eventKey: `CONFIRMATION_${updated.id}_${validatedData.status}`,
+      targetUrl: "/coordinator/confirmations",
     });
 
     return NextResponse.json({

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "31729348477",
+    "project_id": "wcm-outreach",
+    "storage_bucket": "wcm-outreach.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:31729348477:android:9c53882e905e849a22a614",
+        "android_client_info": {
+          "package_name": "org.wcm.outreach"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC3Rx9Ct1G7PDoR37hwVnzoLgg4k6VyHAM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

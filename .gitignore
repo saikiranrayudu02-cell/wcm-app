@@ -31,7 +31,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files - strictly ignore ALL env files
+# env files - strictly ignore ALL secret env files while preserving .env.example
 .env
 .env*
 .env.local
@@ -41,6 +41,13 @@ yarn-error.log*
 .env*.local
 *.env
 *.env.*
+!.env.example
+
+# firebase service account private keys
+*firebase-adminsdk*.json
+service-account*.json
+*-service-account*.json
+firebase-service-account*.json
 
 # vercel
 .vercel

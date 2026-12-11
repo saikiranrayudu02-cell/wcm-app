@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
+import { dispatchPushForNotifications } from "@/lib/notifications/push-notification-service";
+import { NotificationCategory } from "@/lib/notifications/notification-events";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,11 @@ export async function GET(request: Request) {
     if (!authRes.ok) return authRes.response;
     const currentUser = authRes.user;
 
+    const { searchParams } = new URL(request.url);
+    const category = searchParams.get("category")?.toUpperCase();
+    const unreadOnly = searchParams.get("unreadOnly") === "true";
+    const takeParam = Math.min(100, Math.max(1, Number(searchParams.get("limit") || 40)));
+
     // All users see notifications sent TO them OR sent BY them
     const notifications = await prisma.notification.findMany({
       where: {
@@ -25,8 +32,10 @@ export async function GET(request: Request) {
           { recipientId: currentUser.id },
           { senderId: currentUser.id },
         ],
+        ...(category && category !== "ALL" ? { category } : {}),
+        ...(unreadOnly ? { read: false, recipientId: currentUser.id } : {}),
       },
-      take: 40,
+      take: takeParam,
       orderBy: { createdAt: "desc" },
       include: {
         sender: {
@@ -166,6 +175,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No valid recipients found for this selection" }, { status: 400 });
     }
 
+    const notifCategory: NotificationCategory = targetGroup ? "ANNOUNCEMENTS" : "MESSAGES";
+    const notifEventType = targetGroup ? "ANNOUNCEMENT" : "DIRECT_MESSAGE";
+
     const createdNotifications = await prisma.$transaction(
       recipientIdsToNotify.map((recId) =>
         prisma.notification.create({
@@ -174,10 +186,24 @@ export async function POST(request: Request) {
             senderId: currentUser.id,
             title,
             message,
+            category: notifCategory,
+            eventType: notifEventType,
+            deliveryStatus: "QUEUED",
           },
         })
       )
     );
+
+    await dispatchPushForNotifications(
+      createdNotifications.map((n) => ({
+        notificationId: n.id,
+        recipientId: n.recipientId,
+        title,
+        body: message,
+        category: notifCategory,
+        eventType: notifEventType,
+      }))
+    ).catch((err) => console.warn("Notification push warning:", err));
 
     return NextResponse.json({
       message: `Message sent to ${createdNotifications.length} recipient(s)`,

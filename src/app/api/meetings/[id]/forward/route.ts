@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
+import { dispatchPushForNotifications } from "@/lib/notifications/push-notification-service";
+import { resolveNotificationRoute } from "@/lib/notifications/notification-events";
 
 export const dynamic = "force-dynamic";
 
@@ -165,6 +167,15 @@ export async function POST(
         },
       });
 
+      const notifTargetUrl = resolveNotificationRoute({
+        role: targetUser.role,
+        eventType: "MEETING_REASSIGNED",
+        meetingId: meeting.id,
+      });
+      const notifTitle = `New Meeting Forwarded: ${meeting.referenceId}`;
+      const notifBody = `${userName} has forwarded outreach meeting ${meeting.referenceId} (${meeting.organizerName} in ${meeting.district}, ${meeting.state}) to you.`;
+
+      let createdNotifId = "";
       await Promise.all([
         tx.meetingAssignmentHistory.create({
           data: {
@@ -179,26 +190,58 @@ export async function POST(
             remarks: remarks || `Forwarded to ${targetUser.name} (${targetUser.role}) by ${userName}`,
           },
         }),
-        tx.notification.create({
-          data: {
-            recipientId: targetUser.id,
-            senderId: userId,
-            title: `New Meeting Forwarded: ${meeting.referenceId}`,
-            message: `${userName} has forwarded outreach meeting ${meeting.referenceId} (${meeting.organizerName} in ${meeting.district}, ${meeting.state}) to you.`,
-          },
-        }),
+        tx.notification
+          .create({
+            data: {
+              recipientId: targetUser.id,
+              senderId: userId,
+              title: notifTitle,
+              message: notifBody,
+              category: "ASSIGNMENTS",
+              eventType: "MEETING_REASSIGNED",
+              eventKey: `MEETING_FWD_${m.id}_${targetUser.id}_${Date.now()}`,
+              meetingId: meeting.id,
+              meetingReferenceId: meeting.referenceId,
+              targetUrl: notifTargetUrl,
+              deliveryStatus: "QUEUED",
+            },
+            select: { id: true },
+          })
+          .then((n: { id: string }) => {
+            createdNotifId = n.id;
+          }),
       ]);
 
-      return m;
+      return { m, createdNotifId };
     }, { maxWait: 10000, timeout: 30000 });
+
+    if (updated.createdNotifId) {
+      await dispatchPushForNotifications([
+        {
+          notificationId: updated.createdNotifId,
+          recipientId: targetUser.id,
+          title: `New Meeting Forwarded: ${meeting.referenceId}`,
+          body: `${userName} has forwarded outreach meeting ${meeting.referenceId} (${meeting.organizerName} in ${meeting.district}, ${meeting.state}) to you.`,
+          category: "ASSIGNMENTS",
+          eventType: "MEETING_REASSIGNED",
+          meetingId: meeting.id,
+          meetingReferenceId: meeting.referenceId,
+          targetUrl: resolveNotificationRoute({
+            role: targetUser.role,
+            eventType: "MEETING_REASSIGNED",
+            meetingId: meeting.id,
+          }),
+        },
+      ]).catch((err) => console.warn("Forward push warning:", err));
+    }
 
     return NextResponse.json({
       success: true,
       message: `Meeting successfully forwarded to ${targetUser.name}`,
       meeting: {
-        ...updated,
-        meetingId: updated.id,
-        meetingReferenceId: updated.referenceId,
+        ...updated.m,
+        meetingId: updated.m.id,
+        meetingReferenceId: updated.m.referenceId,
       },
     });
   } catch (error: any) {

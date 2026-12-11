@@ -2,18 +2,26 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'org.wcm.outreach',
-  appName: 'WCM Outreach',
+  appName: 'WCM Mission & Outreach',
   webDir: 'public',
   server: {
     url: 'https://wcm-app-six.vercel.app',
-    cleartext: true,
+    cleartext: false,
+    allowNavigation: ['wcm-app-six.vercel.app'],
   },
   android: {
-    allowMixedContent: true,
+    allowMixedContent: false,
   },
   plugins: {
     SystemBars: {
       insetsHandling: 'css',
+    },
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
+    Keyboard: {
+      resize: 'body',
+      resizeOnFullScreen: true,
     },
   },
   ios: {
@@ -23,4 +31,3 @@ const config: CapacitorConfig = {
 };
 
 export default config;
-

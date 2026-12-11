@@ -90,6 +90,7 @@ model User {
   meetingConfirmations  MeetingConfirmation[]
   receivedNotifications Notification[]        @relation("ReceivedNotifications")
   sentNotifications     Notification[]        @relation("SentNotifications")
+  pushDevices           PushDevice[]
   
   meetingReports        MeetingReport[]
   reportAuditLogs       ReportAuditLog[]
@@ -341,21 +342,55 @@ model AfterMeetingReport {
 }
 
 model Notification {
-  id          String   @id @default(uuid())
-  recipientId String   @map("recipient_id")
-  senderId    String   @map("sender_id")
-  title       String   @default("New Message")
-  message     String
-  read        Boolean  @default(false)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  recipient   User     @relation("ReceivedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
-  sender      User     @relation("SentNotifications", fields: [senderId], references: [id], onDelete: Cascade)
+  id                 String    @id @default(uuid())
+  recipientId        String    @map("recipient_id")
+  senderId           String    @map("sender_id")
+  title              String    @default("New Message")
+  message            String
+  read               Boolean   @default(false)
+  category           String    @default("MESSAGES")
+  eventType          String?   @map("event_type")
+  eventKey           String?   @map("event_key")
+  meetingId          String?   @map("meeting_id")
+  meetingReferenceId String?   @map("meeting_reference_id")
+  formType           String?   @map("form_type")
+  targetUrl          String?   @map("target_url")
+  deliveryStatus     String    @default("CREATED") @map("delivery_status")
+  deliveryAttempts   Int       @default(0) @map("delivery_attempts")
+  lastDeliveryError  String?   @map("last_delivery_error")
+  fcmAcceptedAt      DateTime? @map("fcm_accepted_at")
+  openedAt           DateTime? @map("opened_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  recipient          User      @relation("ReceivedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+  sender             User      @relation("SentNotifications", fields: [senderId], references: [id], onDelete: Cascade)
 
+  @@unique([recipientId, eventKey])
   @@index([recipientId])
   @@index([senderId])
   @@index([createdAt])
+  @@index([recipientId, read])
+  @@index([category])
   @@map("notifications")
+}
+
+model PushDevice {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  token          String   @unique
+  installationId String?  @map("installation_id")
+  platform       String   @default("android")
+  appVersion     String?  @map("app_version")
+  deviceName     String?  @map("device_name")
+  isActive       Boolean  @default(true) @map("is_active")
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([installationId])
+  @@map("push_devices")
 }
 
 model MeetingConfirmation {

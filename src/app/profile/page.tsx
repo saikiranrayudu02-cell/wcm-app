@@ -4,6 +4,8 @@ import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import { AppPermissionsAndDiagnostics } from "@/components/native/AppPermissionsAndDiagnostics";
+import { deregisterPushDeviceOnLogout } from "@/lib/native/native-notification-manager";
 import { useUIStore } from "@/store/ui-store";
 import { authClient } from "@/lib/auth-client";
 import { toast } from "sonner";
@@ -157,6 +159,7 @@ export default function ProfilePage() {
   const handleSignOut = async () => {
     try {
       setIsLoggingOut(true);
+      await deregisterPushDeviceOnLogout().catch(() => {});
       await authClient.signOut();
       setAuthUser(null);
       toast.success("Successfully signed out");
@@ -1089,6 +1092,10 @@ export default function ProfilePage() {
                   <span>{isInstallable ? "Install WCM App" : "Install / Add App Shortcut"}</span>
                 </button>
               )}
+            </div>
+
+            <div className="pt-2 border-t border-border">
+              <AppPermissionsAndDiagnostics userRole={profile?.role || authUser?.role || "COORDINATOR"} />
             </div>
           </div>
         </ModalSheet>

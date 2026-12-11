@@ -7,6 +7,10 @@ import { syncVerificationMedia, syncEvaluationMedia } from "@/lib/media-sync";
 import { findOrCreateMeetingPerson } from "@/lib/person-service";
 import { syncBookingForVerification } from "@/lib/booking-sync";
 import {
+  dispatchWorkflowNotification,
+  resolveZoneLeadersForGeo,
+} from "@/lib/notifications/notification-service";
+import {
   CanonicalMeetingIdentity,
   isFormEditableByCoordinator,
   isVerificationFinallyApproved,
@@ -652,6 +656,32 @@ export async function saveVerificationForm(params: {
     isApproved: finalStatus === "COMPLETED",
   });
 
+  if (submit) {
+    const zlIds = await resolveZoneLeadersForGeo({
+      parentZonalLeaderId: report.leader?.parentZonalLeaderId,
+      zoneId: report.leader?.zoneId,
+      stateId: report.leader?.stateId,
+      stateName: report.meetingAssignment?.state || savedSheet.state || report.leader?.state,
+      zoneName: savedSheet.zone || report.leader?.zone,
+    }).catch(() => []);
+    const ref = report.meetingAssignment?.referenceId || report.reportId;
+    if (zlIds.length > 0) {
+      await dispatchWorkflowNotification({
+        recipientIds: zlIds,
+        senderId: user.id,
+        title: `Verification Submitted (${ref})`,
+        message: `${actorName} submitted Verification for ${ref} and is awaiting Zonal Leader review.`,
+        category: "APPROVALS",
+        eventType: "VERIFICATION_SUBMITTED",
+        eventKey: `VERIFICATION_SUBMIT_${report.id}_v${report.version + 1}`,
+        meetingId: report.id,
+        meetingReferenceId: ref,
+        formType: "VERIFICATION",
+        targetUrl: "/zone-leader/dashboard",
+      }).catch(() => {});
+    }
+  }
+
   return { status: finalStatus, sheet: savedSheet };
 }
 
@@ -778,6 +808,32 @@ export async function saveAttendanceForm(params: {
       formType: "ATTENDANCE",
     },
   });
+
+  if (submit) {
+    const zlIds = await resolveZoneLeadersForGeo({
+      parentZonalLeaderId: report.leader?.parentZonalLeaderId,
+      zoneId: report.leader?.zoneId,
+      stateId: report.leader?.stateId,
+      stateName: report.meetingAssignment?.state || report.verificationSheet?.state || report.leader?.state,
+      zoneName: report.verificationSheet?.zone || report.leader?.zone,
+    }).catch(() => []);
+    const ref = report.meetingAssignment?.referenceId || report.reportId;
+    if (zlIds.length > 0) {
+      await dispatchWorkflowNotification({
+        recipientIds: zlIds,
+        senderId: user.id,
+        title: `Attendance Requires Review (${ref})`,
+        message: `${actorName} submitted Attendance Register for ${ref}.`,
+        category: "APPROVALS",
+        eventType: "ATTENDANCE_SUBMITTED",
+        eventKey: `ATTENDANCE_SUBMIT_${report.id}_v${report.version + 1}`,
+        meetingId: report.id,
+        meetingReferenceId: ref,
+        formType: "ATTENDANCE",
+        targetUrl: "/zone-leader/dashboard",
+      }).catch(() => {});
+    }
+  }
 
   return { status: savedRecord.status, record: savedRecord };
 }
@@ -943,6 +999,32 @@ export async function saveEvaluationForm(params: {
       formType: "EVALUATION",
     },
   });
+
+  if (submit) {
+    const zlIds = await resolveZoneLeadersForGeo({
+      parentZonalLeaderId: report.leader?.parentZonalLeaderId,
+      zoneId: report.leader?.zoneId,
+      stateId: report.leader?.stateId,
+      stateName: report.meetingAssignment?.state || report.verificationSheet?.state || report.leader?.state,
+      zoneName: report.verificationSheet?.zone || report.leader?.zone,
+    }).catch(() => []);
+    const ref = report.meetingAssignment?.referenceId || report.reportId;
+    if (zlIds.length > 0) {
+      await dispatchWorkflowNotification({
+        recipientIds: zlIds,
+        senderId: user.id,
+        title: `Evaluation Submitted (${ref})`,
+        message: `${actorName} submitted After-Meeting Evaluation for ${ref}.`,
+        category: "APPROVALS",
+        eventType: "EVALUATION_SUBMITTED",
+        eventKey: `EVALUATION_SUBMIT_${report.id}_v${report.version + 1}`,
+        meetingId: report.id,
+        meetingReferenceId: ref,
+        formType: "EVALUATION",
+        targetUrl: "/zone-leader/dashboard",
+      }).catch(() => {});
+    }
+  }
 
   return { status: finalStatus, record: savedEval };
 }
