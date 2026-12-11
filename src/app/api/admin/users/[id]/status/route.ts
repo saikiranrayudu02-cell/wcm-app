@@ -62,7 +62,7 @@ export async function POST(
           remarks: validated.remarks || `Admin ${sessionUser.name || sessionUser.username} set status to ${validated.isActive ? "ACTIVE" : "DEACTIVATED"} for ${targetUser.username}`,
         },
       });
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       message: `User account ${validated.isActive ? "activated" : "deactivated"} successfully`,

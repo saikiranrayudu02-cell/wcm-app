@@ -31,6 +31,23 @@ export class WorkflowError extends Error {
   }
 }
 
+export function resolveMeetingDisplayTitle(params: {
+  churchMinistryName?: string | null;
+  convenerName?: string | null;
+  organizerName?: string | null;
+  title?: string | null;
+  referenceId?: string | null;
+  reportId?: string | null;
+}): string {
+  const church = (params.churchMinistryName || "").trim();
+  if (church && church !== "Not Specified") return church;
+  const convener = (params.convenerName || params.organizerName || "").trim();
+  if (convener) return convener;
+  const fallbackTitle = (params.title || "").trim();
+  if (fallbackTitle) return fallbackTitle;
+  return params.referenceId || params.reportId || "Meeting";
+}
+
 export function buildCanonicalIdentity(report: any): CanonicalMeetingIdentity {
   return {
     meetingId: report?.meetingAssignment?.id || null,
@@ -281,7 +298,7 @@ export async function initializeMeetingWorkflow(params: {
       const createdReport = await tx.meetingReport.create({
         data: {
           reportId: candidateReportId,
-          title: `Outreach: ${meeting.organizerName} (${meeting.district})`,
+          title: meeting.organizerName || meeting.referenceId,
           leaderId: meeting.currentAssigneeId,
           status: "DRAFT",
           version: 1,
@@ -446,17 +463,20 @@ export async function saveVerificationForm(params: {
     }
   }
 
-  // Authoritative scheduled date comes from parent Meeting.meetingDate if set
+  // Authoritative scheduled date fallback comes from parent Meeting.meetingDate if set
   const authoritativeMeetingDateStr = report.meetingAssignment?.meetingDate
     ? formatDateIST(report.meetingAssignment.meetingDate)
     : undefined;
+
+  const trimmedMeetingDates =
+    typeof vData.meetingDates === "string" ? vData.meetingDates.trim() : "";
 
   const mergedCandidate = {
     ...(report.verificationSheet || {}),
     ...vData,
     meetingDates:
+      trimmedMeetingDates ||
       authoritativeMeetingDateStr ||
-      vData.meetingDates ||
       report.verificationSheet?.meetingDates ||
       "",
     numberOfDays: safeInt(vData.numberOfDays) ?? report.verificationSheet?.numberOfDays ?? 1,
@@ -500,7 +520,7 @@ export async function saveVerificationForm(params: {
       arrangedByPhone: person ? person.phoneNumber : vData.arrangedByPhone || null,
       arrangedByNotes: person ? person.notes : vData.arrangedByNotes || null,
       contactNumber: vData.contactNumber || report.meetingAssignment?.organizerPhone || "",
-      meetingDates: authoritativeMeetingDateStr || vData.meetingDates || "",
+      meetingDates: trimmedMeetingDates || authoritativeMeetingDateStr || "",
       numberOfDays: safeInt(vData.numberOfDays) ?? 1,
       expectedAttendance: safeInt(vData.expectedAttendance) ?? 0,
       yearsOfMinistry: safeInt(vData.yearsOfMinistry) ?? 0,
@@ -555,8 +575,9 @@ export async function saveVerificationForm(params: {
           : undefined,
       contactNumber: vData.contactNumber !== undefined ? vData.contactNumber : undefined,
       meetingDates:
-        authoritativeMeetingDateStr ||
-        (vData.meetingDates !== undefined ? vData.meetingDates : undefined),
+        vData.meetingDates !== undefined
+          ? trimmedMeetingDates || authoritativeMeetingDateStr || ""
+          : undefined,
       numberOfDays: safeInt(vData.numberOfDays),
       expectedAttendance: safeInt(vData.expectedAttendance),
       yearsOfMinistry: safeInt(vData.yearsOfMinistry),
@@ -604,7 +625,7 @@ export async function saveVerificationForm(params: {
         status: "SUBMITTED",
         submittedAt: report.submittedAt || now,
         version: report.version + 1,
-        title: vData.churchMinistryName ? `${vData.churchMinistryName} Outreach` : undefined,
+        title: vData.churchMinistryName?.trim() || undefined,
       },
     });
   }
@@ -689,13 +710,15 @@ export async function saveAttendanceForm(params: {
     : defaultDateStr
     ? new Date(`${defaultDateStr}T00:00:00+05:30`)
     : new Date();
+  if (isNaN(parsedDate.getTime())) {
+    throw new WorkflowError("Invalid attendance date format.", 400);
+  }
 
   const savedRecord = await (prisma as any).attendanceRecord.upsert({
     where: { meetingReportId: report.id },
     create: {
       meetingReportId: report.id,
-      status: submit ? "SUBMITTED" : "PENDING",
-      submittedAt: submit ? now : undefined,
+      status: "PENDING",
       date: parsedDate,
       location: aData.location || report.verificationSheet?.stateDistrictCity || "",
       fieldExecuter: aData.fieldExecuter || "",
@@ -705,10 +728,7 @@ export async function saveAttendanceForm(params: {
       remarks: aData.remarks || "",
     },
     update: {
-      status: submit ? "SUBMITTED" : undefined,
-      submittedAt: submit ? now : undefined,
-      rejectedAt: submit ? null : undefined,
-      date: aData.date ? new Date(aData.date) : undefined,
+      date: aData.date ? parsedDate : undefined,
       location: aData.location !== undefined ? aData.location : undefined,
       fieldExecuter: aData.fieldExecuter !== undefined ? aData.fieldExecuter : undefined,
       coordinator: aData.coordinator !== undefined ? aData.coordinator : undefined,
@@ -719,6 +739,23 @@ export async function saveAttendanceForm(params: {
   });
 
   if (submit) {
+    const upd = await (prisma as any).attendanceRecord.updateMany({
+      where: {
+        meetingReportId: report.id,
+        status: { in: ["PENDING", "REJECTED"] },
+      },
+      data: {
+        status: "SUBMITTED",
+        submittedAt: now,
+        rejectedAt: null,
+      },
+    });
+    if (upd.count !== 1) {
+      throw new WorkflowError("Attendance Form was already submitted.", 409);
+    }
+    savedRecord.status = "SUBMITTED";
+    savedRecord.submittedAt = now;
+    savedRecord.rejectedAt = null;
     await (prisma as any).meetingReport.update({
       where: { id: report.id },
       data: {
@@ -819,7 +856,12 @@ export async function saveEvaluationForm(params: {
       coordinatorName: rData.coordinatorName || user.name || user.username || "",
       designation: rData.designation || "Coordinator",
       signature: rData.signature || "",
-      submissionDate: rData.submissionDate ? new Date(rData.submissionDate) : new Date(),
+      submissionDate: (() => {
+        if (!rData.submissionDate) return new Date();
+        const d = new Date(rData.submissionDate);
+        if (isNaN(d.getTime())) throw new WorkflowError("Invalid submission date format.", 400);
+        return d;
+      })(),
       followingWcmMembersCount: membersCount ?? 0,
     },
     update: {
@@ -844,7 +886,12 @@ export async function saveEvaluationForm(params: {
       coordinatorName: rData.coordinatorName !== undefined ? rData.coordinatorName : undefined,
       designation: rData.designation !== undefined ? rData.designation : undefined,
       signature: rData.signature !== undefined ? rData.signature : undefined,
-      submissionDate: rData.submissionDate ? new Date(rData.submissionDate) : undefined,
+      submissionDate: (() => {
+        if (!rData.submissionDate) return undefined;
+        const d = new Date(rData.submissionDate);
+        if (isNaN(d.getTime())) throw new WorkflowError("Invalid submission date format.", 400);
+        return d;
+      })(),
       followingWcmMembersCount: membersCount,
     },
   });

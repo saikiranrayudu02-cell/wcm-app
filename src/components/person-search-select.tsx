@@ -143,12 +143,13 @@ export function PersonSearchSelect({
             onChange={handleNameInputChange}
             onFocus={() => setDropdownOpen(true)}
             placeholder="Type person name (e.g. Teja, Suresh)..."
-            className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-border/60 bg-background text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 font-semibold"
+            className="w-full pl-10 pr-10 py-2.5 text-base sm:text-sm rounded-none border-0 border-b border-slate-300 dark:border-slate-700 bg-transparent text-foreground placeholder:text-foreground/40 focus:outline-none focus:border-[#173B70] dark:focus:border-[#B99A60] font-medium"
           />
-          {query && (
+          {!disabled && query && (
             <button
               type="button"
               onClick={handleClearSelection}
+              aria-label="Clear selected person"
               className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground/40 hover:text-foreground cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -159,7 +160,7 @@ export function PersonSearchSelect({
         {error && <span className="text-red-500 text-xs mt-1 block">{error}</span>}
 
         {/* Suggestions Dropdown */}
-        {dropdownOpen && query.trim().length >= 2 && (
+        {!disabled && dropdownOpen && query.trim().length >= 2 && (
           <div className="absolute z-50 left-0 right-0 mt-1 bg-card border border-border/80 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto animate-fadeIn">
             {loading ? (
               <div className="p-3 text-center text-xs text-foreground/50 font-medium">

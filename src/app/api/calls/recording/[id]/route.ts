@@ -40,6 +40,9 @@ export async function GET(
     } else if (attempt?.providerCallId) {
       targetUrl = `https://omnidim.io/api/v1/recording/${attempt.providerCallId}`;
     } else {
+      if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
+        return NextResponse.json({ error: "Invalid recording ID" }, { status: 400 });
+      }
       // If id is directly a provider call id
       targetUrl = `https://omnidim.io/api/v1/recording/${id}`;
     }

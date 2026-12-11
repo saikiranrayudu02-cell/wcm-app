@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { logOrganizationAction } from "@/lib/hierarchy";
 import { z } from "zod";
 
@@ -14,16 +13,10 @@ const createStateSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    const { role, state: userState } = sessionUser;
+    const { role, state: userState } = authRes.user;
 
     // Build query based on role
     let whereCondition: any = { isActive: true };
@@ -85,18 +78,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    if (sessionUser.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const body = await request.json();
     const validated = createStateSchema.parse(body);

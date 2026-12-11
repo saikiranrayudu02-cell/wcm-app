@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 import { dispatchOmnidimCall, normalizePhoneNumber } from "@/lib/omnidimension";
 
@@ -13,21 +12,9 @@ const dispatchSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role, id: userId } = session.user as any;
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Forbidden: Only administrators can dispatch AI calls." },
-        { status: 403 }
-      );
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const { id: userId } = authRes.user;
 
     const body = await request.json().catch(() => ({}));
     const { verificationSheetId } = dispatchSchema.parse(body);

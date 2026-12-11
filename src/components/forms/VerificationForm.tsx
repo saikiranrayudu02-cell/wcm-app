@@ -1,61 +1,92 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  Loader2,
-  Save,
-  Send,
-  Car,
-  Plane,
-  Train,
-  Bus,
-  Navigation,
-  Clock,
-  Lock,
-  AlertCircle,
-} from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bus, Car, Compass, Plane, Train, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import { MediaUploader } from "@/components/media-uploader";
-import { PersonSearchSelect } from "@/components/person-search-select";
-import { FormStatusBadge } from "@/components/form-status-badge";
 import {
   ACCOMMODATION_OPTIONS,
-  createEmptyVerificationForm,
   HALL_STAGE_OPTIONS,
-  isFormEditableByCoordinator,
   KNOW_ABOUT_WCM_OPTIONS,
   MEETING_SESSIONS,
   SOUND_SYSTEM_OPTIONS,
   TRAVEL_MODES,
-  validateVerificationForSubmission,
-  VerificationFormData,
   VOLUNTEER_SUPPORT_OPTIONS,
+  VerificationFormData,
+  MediaItem,
+  validateVerificationForSubmission,
 } from "@/lib/form-schemas";
+import { PersonSearchSelect } from "@/components/person-search-select";
+import {
+  DocumentActionBar,
+  DocumentChoiceField,
+  DocumentHeaderMeta,
+  DocumentMode,
+  DocumentNumberField,
+  DocumentReadOnlyValue,
+  DocumentSection,
+  DocumentSelectField,
+  DocumentTextField,
+  MinistryDocumentLayout,
+} from "@/components/documents/MinistryDocumentPrimitives";
+import { DocumentMediaGallery } from "@/components/documents/DocumentMediaGallery";
 
 interface VerificationFormProps {
   meetingReportId: string;
-  meetingReferenceId?: string | null;
+  meetingReferenceId?: string;
   status: string;
-  initialData: any;
-  prefill?: Partial<VerificationFormData>;
-  onSaved?: () => Promise<void> | void;
-  onSubmitted?: () => Promise<void> | void;
+  initialData?: any;
+  prefill?: {
+    convenerName?: string;
+    contactNumber?: string;
+    stateDistrictCity?: string;
+    meetingDates?: string;
+    meetingSession?: string;
+    travelMode?: string;
+    stayLocation?: string;
+  };
+  documentMeta?: Partial<DocumentHeaderMeta>;
+  onSaved?: () => void;
+  onSubmitted?: () => void;
 }
 
-function getTravelIcon(mode: string) {
-  switch (mode) {
-    case "Car":
-      return <Car className="h-3.5 w-3.5" />;
-    case "Flight":
-      return <Plane className="h-3.5 w-3.5" />;
-    case "Train":
-      return <Train className="h-3.5 w-3.5" />;
-    case "Bus":
-      return <Bus className="h-3.5 w-3.5" />;
-    default:
-      return <Navigation className="h-3.5 w-3.5" />;
-  }
+const SESSION_HINTS: Record<string, string> = {
+  Morning: "09:00 AM – 12:00 PM",
+  Afternoon: "01:00 PM – 04:00 PM",
+  Evening: "05:00 PM – 09:00 PM",
+};
+
+const TRAVEL_ICONS: Record<string, React.ReactNode> = {
+  Car: <Car className="h-3.5 w-3.5" />,
+  Flight: <Plane className="h-3.5 w-3.5" />,
+  Train: <Train className="h-3.5 w-3.5" />,
+  Bus: <Bus className="h-3.5 w-3.5" />,
+  Other: <Compass className="h-3.5 w-3.5" />,
+};
+
+const VERIFICATION_SECTIONS = [
+  { id: "v-sec-01", num: "01", label: "Particulars" },
+  { id: "v-sec-02", num: "02", label: "Travel & Hospitality" },
+  { id: "v-sec-03", num: "03", label: "Ministry" },
+  { id: "v-sec-04", num: "04", label: "WCM Connection" },
+  { id: "v-sec-05", num: "05", label: "Arrangements" },
+  { id: "v-sec-06", num: "06", label: "Photos" },
+];
+
+function mapVerificationErrorToKey(err: string): string {
+  const low = err.toLowerCase();
+  if (low.includes("convener")) return "convenerName";
+  if (low.includes("church")) return "churchMinistryName";
+  if (low.includes("state") || low.includes("district")) return "stateDistrictCity";
+  if (low.includes("contact")) return "contactNumber";
+  if (low.includes("meeting date")) return "meetingDates";
+  if (low.includes("days")) return "numberOfDays";
+  if (low.includes("expected attendance")) return "expectedAttendance";
+  if (low.includes("session")) return "meetingSession";
+  if (low.includes("other travel")) return "travelOtherDetails";
+  if (low.includes("travel")) return "travelMode";
+  if (low.includes("stay")) return "stayLocation";
+  if (low.includes("photo") || low.includes("image")) return "images";
+  return "general";
 }
 
 export function VerificationForm({
@@ -64,84 +95,185 @@ export function VerificationForm({
   status,
   initialData,
   prefill,
+  documentMeta,
   onSaved,
   onSubmitted,
 }: VerificationFormProps) {
-  const isEditable = isFormEditableByCoordinator(status);
+  const canEdit = status === "PENDING" || status === "REJECTED";
 
-  const buildInitialState = useMemo(() => {
-    return () => {
-      if (!initialData) {
-        return createEmptyVerificationForm(prefill);
-      }
-      return createEmptyVerificationForm({
-        convenerName: initialData.convenerName || prefill?.convenerName || "",
-        churchMinistryName: initialData.churchMinistryName || "",
-        stateDistrictCity: initialData.stateDistrictCity || prefill?.stateDistrictCity || "",
-        contactNumber: initialData.contactNumber || prefill?.contactNumber || "",
-        meetingDates: initialData.meetingDates || prefill?.meetingDates || "",
-        numberOfDays: initialData.numberOfDays ?? 1,
-        expectedAttendance: initialData.expectedAttendance ?? 100,
-        meetingSession: initialData.meetingSession || prefill?.meetingSession || "Morning",
-        travelMode: initialData.travelMode || prefill?.travelMode || "Car",
-        travelOtherDetails: initialData.travelOtherDetails || "",
-        stayLocation: initialData.stayLocation || prefill?.stayLocation || "",
-        arrangedByPersonId: initialData.arrangedByPersonId || null,
-        arrangedByName: initialData.arrangedByName || "",
-        arrangedByPhone: initialData.arrangedByPhone || "",
-        arrangedByNotes: initialData.arrangedByNotes || "",
-        yearsOfMinistry: initialData.yearsOfMinistry ?? 0,
-        churchMembers: initialData.churchMembers ?? 0,
-        workersLeaders: initialData.workersLeaders ?? 0,
-        knowAboutWcm: initialData.knowAboutWcm || "YouTube Messages",
-        readWcmBooks: Boolean(initialData.readWcmBooks),
-        attendedProphetMeeting: Boolean(initialData.attendedProphetMeeting),
-        meetingHallStage: initialData.meetingHallStage || "Good",
-        soundSystem: initialData.soundSystem || "Good",
-        accommodationTeam: initialData.accommodationTeam || "Arranged",
-        volunteerSupport: initialData.volunteerSupport || "Strong",
-        images: Array.isArray(initialData.media)
-          ? initialData.media
-          : Array.isArray(initialData.images)
-          ? initialData.images
-          : [],
-      });
+  const buildInitialState = useCallback((): VerificationFormData => {
+    const rawMedia: MediaItem[] = Array.isArray(initialData?.media)
+      ? initialData.media
+      : Array.isArray(initialData?.images)
+      ? initialData.images
+      : [];
+
+    const validImages = rawMedia.map((m: any) => ({
+      id: m.id,
+      fileName: m.fileName || "photo.jpg",
+      storagePath: m.storagePath || m.fileUrl,
+      fileUrl: m.fileUrl,
+      fileSize: m.fileSize || 0,
+      mimeType: m.mimeType || "image/jpeg",
+      mediaType: "IMAGE" as const,
+    }));
+
+    return {
+      convenerName: initialData?.convenerName ?? prefill?.convenerName ?? "",
+      churchMinistryName: initialData?.churchMinistryName ?? "",
+      stateDistrictCity: initialData?.stateDistrictCity ?? prefill?.stateDistrictCity ?? "",
+      contactNumber: initialData?.contactNumber ?? prefill?.contactNumber ?? "",
+      meetingDates: initialData?.meetingDates || prefill?.meetingDates || "",
+      numberOfDays: initialData?.numberOfDays ?? 1,
+      expectedAttendance: initialData?.expectedAttendance ?? 100,
+      meetingSession: initialData?.meetingSession ?? prefill?.meetingSession ?? "Morning",
+      travelMode: initialData?.travelMode ?? prefill?.travelMode ?? "",
+      travelOtherDetails: initialData?.travelOtherDetails ?? "",
+      stayLocation: initialData?.stayLocation ?? prefill?.stayLocation ?? "",
+      arrangedByPersonId: initialData?.arrangedByPersonId ?? null,
+      arrangedByName: initialData?.arrangedByName ?? "",
+      arrangedByPhone: initialData?.arrangedByPhone ?? "",
+      arrangedByNotes: initialData?.arrangedByNotes ?? "",
+      yearsOfMinistry: initialData?.yearsOfMinistry ?? 0,
+      churchMembers: initialData?.churchMembers ?? 0,
+      workersLeaders: initialData?.workersLeaders ?? 0,
+      knowAboutWcm: initialData?.knowAboutWcm ?? "YouTube Messages",
+      readWcmBooks: Boolean(initialData?.readWcmBooks ?? false),
+      attendedProphetMeeting: Boolean(initialData?.attendedProphetMeeting ?? false),
+      meetingHallStage: initialData?.meetingHallStage ?? "Good",
+      soundSystem: initialData?.soundSystem ?? "Good",
+      accommodationTeam: initialData?.accommodationTeam ?? "Arranged",
+      volunteerSupport: initialData?.volunteerSupport ?? "Strong",
+      images: validImages,
     };
   }, [initialData, prefill]);
 
-  const [form, setForm] = useState<VerificationFormData>(buildInitialState);
+  const [form, setForm] = useState<VerificationFormData>(() => buildInitialState());
+  const [numericDrafts, setNumericDrafts] = useState<{
+    numberOfDays?: "";
+    expectedAttendance?: "";
+    yearsOfMinistry?: "";
+    churchMembers?: "";
+    workersLeaders?: "";
+  }>({});
+  const [mode, setMode] = useState<DocumentMode>(() => (canEdit ? "edit" : "submitted"));
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
+  const isDirtyRef = useRef(false);
+  const loadedSyncKeyRef = useRef<string>("");
+
+  const syncKey = `${meetingReportId}::${initialData?.id || "new"}::${status}`;
   useEffect(() => {
-    setForm(buildInitialState());
-    setValidationErrors([]);
-  }, [meetingReportId, buildInitialState]);
+    if (loadedSyncKeyRef.current !== syncKey && !isDirtyRef.current) {
+      loadedSyncKeyRef.current = syncKey;
+      setForm(buildInitialState());
+      setNumericDrafts({});
+      setFieldErrors({});
+      setValidationErrors([]);
+    }
+  }, [syncKey, buildInitialState]);
+
+  useEffect(() => {
+    setMode((prev) => {
+      if (!canEdit) return "submitted";
+      return prev === "submitted" ? "edit" : prev;
+    });
+  }, [canEdit]);
+
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (isDirtyRef.current && canEdit) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [canEdit]);
 
   const updateField = <K extends keyof VerificationFormData>(
     key: K,
-    value: VerificationFormData[K]
+    val: VerificationFormData[K]
   ) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    isDirtyRef.current = true;
+    setForm((prev) => ({ ...prev, [key]: val }));
+    if (fieldErrors[key as string]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[key as string];
+        return next;
+      });
+    }
   };
 
-  const handleSaveOrSubmit = async (submit: boolean) => {
-    if (!isEditable) {
-      toast.error(`Verification Form cannot be modified while status is ${status}.`);
+  const numVal = (
+    key: "numberOfDays" | "expectedAttendance" | "yearsOfMinistry" | "churchMembers" | "workersLeaders"
+  ): number | "" => {
+    if (numericDrafts[key] === "") return "";
+    return form[key];
+  };
+
+  const updateNumField = (
+    key: "numberOfDays" | "expectedAttendance" | "yearsOfMinistry" | "churchMembers" | "workersLeaders",
+    val: number | ""
+  ) => {
+    isDirtyRef.current = true;
+    if (val === "") {
+      setNumericDrafts((prev) => ({ ...prev, [key]: "" }));
+      setForm((prev) => ({ ...prev, [key]: 0 }));
+    } else {
+      setNumericDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setForm((prev) => ({ ...prev, [key]: val }));
+    }
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  };
+
+  const runValidation = (): boolean => {
+    const errors = validateVerificationForSubmission(form, form.images);
+    if (errors.length === 0) {
+      setValidationErrors([]);
+      setFieldErrors({});
+      return true;
+    }
+    const mapped: Record<string, string> = {};
+    let firstKey: string | null = null;
+    for (const err of errors) {
+      const k = mapVerificationErrorToKey(err);
+      if (!mapped[k]) mapped[k] = err;
+      if (!firstKey && k !== "general") firstKey = k;
+    }
+    setValidationErrors(errors);
+    setFieldErrors(mapped);
+    toast.error(`Please fix ${errors.length} validation issue(s) before submitting.`);
+    if (firstKey) {
+      setTimeout(() => {
+        document
+          .querySelector(`[data-field-key="${firstKey}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 50);
+    }
+    return false;
+  };
+
+  const handleSave = async (submit: boolean) => {
+    if (submit && !runValidation()) {
+      setMode("edit");
       return;
     }
 
-    if (submit) {
-      const errs = validateVerificationForSubmission(form, form.images);
-      if (errs.length > 0) {
-        setValidationErrors(errs);
-        toast.error(errs[0]);
-        return;
-      }
-    }
-
-    setValidationErrors([]);
     if (submit) setSubmitting(true);
     else setSaving(true);
 
@@ -156,78 +288,85 @@ export function VerificationForm({
           images: form.images,
         }),
       });
-      const data = await res.json();
+      const json = await res.json();
       if (!res.ok) {
-        if (Array.isArray(data.details) && data.details.length > 0) {
-          setValidationErrors(data.details);
-          toast.error(data.details[0]);
-        } else {
-          toast.error(data.error || "Failed to save Verification Form");
+        if (Array.isArray(json.errors)) {
+          setValidationErrors(json.errors);
         }
-        return;
+        throw new Error(json.error || "Failed to save Verification Form");
       }
 
-      toast.success(
-        submit
-          ? "Verification Form submitted for Zonal Leader → State Leader → Admin review!"
-          : "Verification draft saved!"
-      );
-      if (submit && onSubmitted) await onSubmitted();
-      else if (!submit && onSaved) await onSaved();
-    } catch {
-      toast.error("Network error while saving Verification Form");
+      isDirtyRef.current = false;
+      setValidationErrors([]);
+      setFieldErrors({});
+      if (submit) {
+        toast.success("Verification Document submitted for Zonal Leader review.");
+        onSubmitted?.();
+      } else {
+        toast.success("Verification draft saved.");
+        onSaved?.();
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Error saving verification document.");
     } finally {
       setSaving(false);
       setSubmitting(false);
     }
   };
 
-  const knowOptions = useMemo(() => {
-    const base = [...KNOW_ABOUT_WCM_OPTIONS] as string[];
-    if (form.knowAboutWcm && !base.includes(form.knowAboutWcm)) {
-      base.push(form.knowAboutWcm);
+  const knowAboutOptions = useMemo(() => {
+    const base = [...KNOW_ABOUT_WCM_OPTIONS];
+    if (form.knowAboutWcm && !base.includes(form.knowAboutWcm as any)) {
+      base.push(form.knowAboutWcm as any);
     }
-    return base;
+    return base.map((o) => ({ value: o, label: o }));
   }, [form.knowAboutWcm]);
 
+  const headerMeta: DocumentHeaderMeta = {
+    title: "OUTREACH VERIFICATION",
+    subtitle: "Pre-Meeting Documentation",
+    meetingReferenceId: meetingReferenceId || documentMeta?.meetingReferenceId,
+    churchMinistryName: form.churchMinistryName || documentMeta?.churchMinistryName,
+    scheduledDate: documentMeta?.scheduledDate || form.meetingDates,
+    coordinatorName: documentMeta?.coordinatorName,
+    state: documentMeta?.state,
+    region: documentMeta?.region,
+    zone: documentMeta?.zone,
+    district: documentMeta?.district,
+    status,
+  };
+
   return (
-    <div className="space-y-6 text-left">
-      {/* Form Header & Status */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/70">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-foreground">
-              Verification Form
-            </h2>
-            {meetingReferenceId && (
-              <span className="text-xs font-mono font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">
-                {meetingReferenceId}
-              </span>
-            )}
+    <MinistryDocumentLayout
+      header={headerMeta}
+      mode={mode}
+      sections={VERIFICATION_SECTIONS}
+      footer={
+        <DocumentActionBar
+          mode={mode}
+          canEdit={canEdit}
+          saving={saving}
+          submitting={submitting}
+          onSaveDraft={() => handleSave(false)}
+          onPreview={() => {
+            if (runValidation()) {
+              setMode("preview");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+          }}
+          onBackToEdit={() => setMode("edit")}
+          onSubmit={() => handleSave(true)}
+          submitLabel="Submit Verification"
+        />
+      }
+    >
+      {validationErrors.length > 0 && mode === "edit" && (
+        <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 space-y-1">
+          <div className="flex items-center gap-1.5 text-red-700 dark:text-red-300 font-bold text-xs">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>Please complete the required fields:</span>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Must be approved through Zonal Leader → State Leader → Admin before Attendance & Evaluation unlock.
-          </p>
-        </div>
-        <FormStatusBadge status={status} />
-      </div>
-
-      {!isEditable && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-700 dark:text-amber-300">
-          <Lock className="h-4 w-4 shrink-0" />
-          <span>
-            This Verification Form is currently <strong>{status.replace(/_/g, " ")}</strong> and is read-only.
-          </span>
-        </div>
-      )}
-
-      {validationErrors.length > 0 && (
-        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 space-y-1 text-xs text-red-600 dark:text-red-400">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <AlertCircle className="h-4 w-4" />
-            <span>Please fix the following before submitting:</span>
-          </div>
-          <ul className="list-disc pl-5 space-y-0.5">
+          <ul className="list-disc list-inside text-xs text-red-600 dark:text-red-300 space-y-0.5 pl-1">
             {validationErrors.map((err, i) => (
               <li key={i}>{err}</li>
             ))}
@@ -235,451 +374,299 @@ export function VerificationForm({
         </div>
       )}
 
-      {/* Section 1: Basic Outreach Details */}
-      <section className="space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Section 1 — Basic Outreach Details
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Convener Name *
-            </label>
-            <input
-              type="text"
-              disabled={!isEditable}
-              value={form.convenerName}
-              onChange={(e) => updateField("convenerName", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              placeholder="Convener full name"
+      {/* Section 01 — Meeting Particulars */}
+      <DocumentSection id="v-sec-01" number="01" title="Meeting Particulars">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          <DocumentTextField
+            fieldKey="convenerName"
+            label="Convener Name"
+            value={form.convenerName}
+            onChange={(v) => updateField("convenerName", v)}
+            required
+            placeholder="Full name of host pastor / convener"
+            mode={mode}
+            error={fieldErrors.convenerName}
+          />
+          <DocumentTextField
+            fieldKey="churchMinistryName"
+            label="Church / Ministry Name"
+            value={form.churchMinistryName}
+            onChange={(v) => updateField("churchMinistryName", v)}
+            required
+            placeholder="Exact church or ministry name"
+            mode={mode}
+            error={fieldErrors.churchMinistryName}
+          />
+          <DocumentTextField
+            fieldKey="stateDistrictCity"
+            label="State / District / City"
+            value={form.stateDistrictCity}
+            onChange={(v) => updateField("stateDistrictCity", v)}
+            required
+            placeholder="e.g. Andhra Pradesh, Konaseema, Amalapuram"
+            mode={mode}
+            error={fieldErrors.stateDistrictCity}
+          />
+          <DocumentTextField
+            fieldKey="contactNumber"
+            label="Contact Number"
+            type="tel"
+            value={form.contactNumber}
+            onChange={(v) => updateField("contactNumber", v)}
+            required
+            placeholder="10-digit mobile number"
+            mode={mode}
+            error={fieldErrors.contactNumber}
+          />
+          <DocumentTextField
+            fieldKey="meetingDates"
+            label="Meeting Dates"
+            value={form.meetingDates}
+            onChange={(v) => updateField("meetingDates", v)}
+            required
+            placeholder="YYYY-MM-DD"
+            mode={mode}
+            error={fieldErrors.meetingDates}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <DocumentNumberField
+              fieldKey="numberOfDays"
+              label="Number of Days"
+              value={numVal("numberOfDays")}
+              onChange={(v) => updateNumField("numberOfDays", v)}
+              min={1}
+              required
+              mode={mode}
+              error={fieldErrors.numberOfDays}
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Church / Ministry Name *
-            </label>
-            <input
-              type="text"
-              disabled={!isEditable}
-              value={form.churchMinistryName}
-              onChange={(e) => updateField("churchMinistryName", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              placeholder="Church or ministry name"
+            <DocumentNumberField
+              fieldKey="expectedAttendance"
+              label="Expected Attendance"
+              value={numVal("expectedAttendance")}
+              onChange={(v) => updateNumField("expectedAttendance", v)}
+              min={1}
+              required
+              mode={mode}
+              error={fieldErrors.expectedAttendance}
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              State / District / City *
-            </label>
-            <input
-              type="text"
-              disabled={!isEditable}
-              value={form.stateDistrictCity}
-              onChange={(e) => updateField("stateDistrictCity", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              placeholder="e.g. Andhra Pradesh, Konaseema, Amalapuram"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Contact Number *
-            </label>
-            <input
-              type="tel"
-              disabled={!isEditable}
-              value={form.contactNumber}
-              onChange={(e) => updateField("contactNumber", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              placeholder="10-digit mobile or +91..."
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Meeting Dates *
-            </label>
-            <input
-              type="text"
-              disabled={!isEditable}
-              value={form.meetingDates}
-              onChange={(e) => updateField("meetingDates", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              placeholder="YYYY-MM-DD"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
-                Number of Days *
-              </label>
-              <input
-                type="number"
-                min={1}
-                disabled={!isEditable}
-                value={form.numberOfDays}
-                onChange={(e) => updateField("numberOfDays", Number(e.target.value) || 0)}
-                className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-foreground mb-1.5">
-                Expected Attendance *
-              </label>
-              <input
-                type="number"
-                min={1}
-                disabled={!isEditable}
-                value={form.expectedAttendance}
-                onChange={(e) => updateField("expectedAttendance", Number(e.target.value) || 0)}
-                className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              />
-            </div>
           </div>
         </div>
+      </DocumentSection>
 
-        {/* Meeting Session */}
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-2">
-            Meeting Session / Time of Day *
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {MEETING_SESSIONS.map((s) => {
-              const active = form.meetingSession === s.value;
-              return (
-                <button
-                  key={s.value}
-                  type="button"
-                  disabled={!isEditable}
-                  onClick={() => updateField("meetingSession", s.value)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
-                    active
-                      ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary/40"
-                      : "border-border bg-card hover:bg-accent text-muted-foreground"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-foreground">{s.label}</span>
-                    <Clock className="h-3.5 w-3.5 text-primary" />
-                  </div>
-                  <span className="text-[11px] text-muted-foreground block mt-0.5">
-                    {s.timing}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {/* Section 02 — Travel & Hospitality */}
+      <DocumentSection id="v-sec-02" number="02" title="Travel & Hospitality">
+        <div className="space-y-4">
+          <DocumentChoiceField
+            fieldKey="meetingSession"
+            label="Meeting Session"
+            value={form.meetingSession}
+            options={MEETING_SESSIONS.map((s) => ({
+              value: s.value,
+              label: s.label,
+              hint: SESSION_HINTS[s.value],
+            }))}
+            onChange={(v) => updateField("meetingSession", v)}
+            required
+            mode={mode}
+            error={fieldErrors.meetingSession}
+          />
 
-        {/* Travel Mode & Stay Location */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="block text-xs font-medium text-foreground">
-              Travel Mode to Location *
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {TRAVEL_MODES.map((mode) => {
-                const active = form.travelMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    disabled={!isEditable}
-                    onClick={() => updateField("travelMode", mode)}
-                    className={`inline-flex items-center gap-1.5 px-3 h-10 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
-                      active
-                        ? "border-primary bg-primary text-white"
-                        : "border-border bg-card hover:bg-accent text-foreground"
-                    }`}
-                  >
-                    {getTravelIcon(mode)}
-                    <span>{mode}</span>
-                  </button>
-                );
-              })}
-            </div>
+          <DocumentChoiceField
+            fieldKey="travelMode"
+            label="Travel Mode"
+            value={form.travelMode}
+            options={TRAVEL_MODES.map((m) => ({
+              value: m,
+              label: m,
+              icon: TRAVEL_ICONS[m],
+            }))}
+            onChange={(v) => updateField("travelMode", v)}
+            required
+            mode={mode}
+            error={fieldErrors.travelMode}
+          />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
             {form.travelMode === "Other" && (
-              <div className="pt-1">
-                <label className="block text-xs font-medium text-foreground mb-1">
-                  Please Specify Travel Details *
-                </label>
-                <input
-                  type="text"
-                  disabled={!isEditable}
-                  value={form.travelOtherDetails}
-                  onChange={(e) => updateField("travelOtherDetails", e.target.value)}
-                  className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-                  placeholder="Describe travel arrangement"
-                />
-              </div>
+              <DocumentTextField
+                fieldKey="travelOtherDetails"
+                label="Other Travel Details"
+                value={form.travelOtherDetails || ""}
+                onChange={(v) => updateField("travelOtherDetails", v)}
+                required
+                placeholder="Specify travel arrangements"
+                mode={mode}
+                error={fieldErrors.travelOtherDetails}
+              />
             )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Stay Location *
-            </label>
-            <input
-              type="text"
-              disabled={!isEditable}
+            <DocumentTextField
+              fieldKey="stayLocation"
+              label="Stay Location"
               value={form.stayLocation}
-              onChange={(e) => updateField("stayLocation", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-              placeholder="Hotel / Guest house / Church stay details"
+              onChange={(v) => updateField("stayLocation", v)}
+              required
+              placeholder="Hotel, guesthouse, or host residence"
+              mode={mode}
+              error={fieldErrors.stayLocation}
+              className={form.travelMode === "Other" ? "" : "md:col-span-2"}
             />
           </div>
-        </div>
 
-        {/* Meeting Arranged By / Referred By */}
-        <div className="pt-2">
-          <PersonSearchSelect
-            disabled={!isEditable}
-            value={{
-              personId: form.arrangedByPersonId,
-              name: form.arrangedByName,
-              phoneNumber: form.arrangedByPhone,
-              notes: form.arrangedByNotes,
-            }}
-            onChange={(val) => {
-              setForm((prev) => ({
-                ...prev,
-                arrangedByPersonId: val.personId || null,
-                arrangedByName: val.name || "",
-                arrangedByPhone: val.phoneNumber || "",
-                arrangedByNotes: val.notes || "",
-              }));
-            }}
+          {mode === "edit" ? (
+            <div className="pt-1">
+              <PersonSearchSelect
+                value={{
+                  personId: form.arrangedByPersonId || null,
+                  name: form.arrangedByName || "",
+                  phoneNumber: form.arrangedByPhone || "",
+                  notes: form.arrangedByNotes || "",
+                }}
+                onChange={(val) => {
+                  isDirtyRef.current = true;
+                  setForm((prev) => ({
+                    ...prev,
+                    arrangedByPersonId: val.personId ?? null,
+                    arrangedByName: val.name || "",
+                    arrangedByPhone: val.phoneNumber || "",
+                    arrangedByNotes: val.notes || "",
+                  }));
+                }}
+                disabled={false}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3 pt-1">
+              <DocumentReadOnlyValue label="Meeting Arranged By" value={form.arrangedByName} />
+              <DocumentReadOnlyValue label="Arranged By Phone" value={form.arrangedByPhone} />
+              <DocumentReadOnlyValue label="Arranged By Notes" value={form.arrangedByNotes} multiline />
+            </div>
+          )}
+        </div>
+      </DocumentSection>
+
+      {/* Section 03 — Ministry Background */}
+      <DocumentSection id="v-sec-03" number="03" title="Ministry Background">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-4">
+          <DocumentNumberField
+            fieldKey="yearsOfMinistry"
+            label="Years of Ministry"
+            value={numVal("yearsOfMinistry")}
+            onChange={(v) => updateNumField("yearsOfMinistry", v)}
+            min={0}
+            large
+            mode={mode}
+          />
+          <DocumentNumberField
+            fieldKey="churchMembers"
+            label="Church Members"
+            value={numVal("churchMembers")}
+            onChange={(v) => updateNumField("churchMembers", v)}
+            min={0}
+            large
+            mode={mode}
+          />
+          <DocumentNumberField
+            fieldKey="workersLeaders"
+            label="Workers / Leaders"
+            value={numVal("workersLeaders")}
+            onChange={(v) => updateNumField("workersLeaders", v)}
+            min={0}
+            large
+            mode={mode}
           />
         </div>
-      </section>
+      </DocumentSection>
 
-      {/* Section 2: Ministry Background */}
-      <section className="space-y-3 pt-4 border-t border-border/70">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Section 2 — Ministry Background
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Years of Ministry *
-            </label>
-            <input
-              type="number"
-              min={0}
-              disabled={!isEditable}
-              value={form.yearsOfMinistry}
-              onChange={(e) => updateField("yearsOfMinistry", Number(e.target.value) || 0)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Church Members *
-            </label>
-            <input
-              type="number"
-              min={0}
-              disabled={!isEditable}
-              value={form.churchMembers}
-              onChange={(e) => updateField("churchMembers", Number(e.target.value) || 0)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Workers / Leaders *
-            </label>
-            <input
-              type="number"
-              min={0}
-              disabled={!isEditable}
-              value={form.workersLeaders}
-              onChange={(e) => updateField("workersLeaders", Number(e.target.value) || 0)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            />
-          </div>
+      {/* Section 04 — Connection with WCM */}
+      <DocumentSection id="v-sec-04" number="04" title="Connection with WCM">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4">
+          <DocumentSelectField
+            fieldKey="knowAboutWcm"
+            label="How did you come to know about WCM?"
+            value={form.knowAboutWcm}
+            options={knowAboutOptions}
+            onChange={(v) => updateField("knowAboutWcm", v)}
+            mode={mode}
+          />
+          <DocumentChoiceField
+            fieldKey="readWcmBooks"
+            label="Have you read WCM Books?"
+            value={form.readWcmBooks ? "true" : "false"}
+            options={[
+              { value: "true", label: "Yes" },
+              { value: "false", label: "No" },
+            ]}
+            onChange={(v) => updateField("readWcmBooks", v === "true")}
+            mode={mode}
+          />
+          <DocumentChoiceField
+            fieldKey="attendedProphetMeeting"
+            label="Attended Prophet Kiran Paul Garu's Meeting?"
+            value={form.attendedProphetMeeting ? "true" : "false"}
+            options={[
+              { value: "true", label: "Yes" },
+              { value: "false", label: "No" },
+            ]}
+            onChange={(v) => updateField("attendedProphetMeeting", v === "true")}
+            mode={mode}
+          />
         </div>
-      </section>
+      </DocumentSection>
 
-      {/* Section 3: Connection with WCM */}
-      <section className="space-y-4 pt-4 border-t border-border/70">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Section 3 — Connection with WCM
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              How did you come to know about WCM?
-            </label>
-            <select
-              disabled={!isEditable}
-              value={form.knowAboutWcm}
-              onChange={(e) => updateField("knowAboutWcm", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              {knowOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Have you read WCM books?
-            </label>
-            <select
-              disabled={!isEditable}
-              value={String(form.readWcmBooks)}
-              onChange={(e) => updateField("readWcmBooks", e.target.value === "true")}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              <option value="false">No</option>
-              <option value="true">Yes</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Attended Prophet Kiran Paul Garu&apos;s meeting?
-            </label>
-            <select
-              disabled={!isEditable}
-              value={String(form.attendedProphetMeeting)}
-              onChange={(e) =>
-                updateField("attendedProphetMeeting", e.target.value === "true")
-              }
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              <option value="false">No</option>
-              <option value="true">Yes</option>
-            </select>
-          </div>
+      {/* Section 05 — Meeting Arrangements */}
+      <DocumentSection id="v-sec-05" number="05" title="Meeting Arrangements">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          <DocumentSelectField
+            fieldKey="meetingHallStage"
+            label="Meeting Hall / Stage"
+            value={form.meetingHallStage}
+            options={HALL_STAGE_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("meetingHallStage", v)}
+            mode={mode}
+          />
+          <DocumentSelectField
+            fieldKey="soundSystem"
+            label="Sound System"
+            value={form.soundSystem}
+            options={SOUND_SYSTEM_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("soundSystem", v)}
+            mode={mode}
+          />
+          <DocumentSelectField
+            fieldKey="accommodationTeam"
+            label="Accommodation for Team"
+            value={form.accommodationTeam}
+            options={ACCOMMODATION_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("accommodationTeam", v)}
+            mode={mode}
+          />
+          <DocumentSelectField
+            fieldKey="volunteerSupport"
+            label="Volunteer Support"
+            value={form.volunteerSupport}
+            options={VOLUNTEER_SUPPORT_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("volunteerSupport", v)}
+            mode={mode}
+          />
         </div>
-      </section>
+      </DocumentSection>
 
-      {/* Section 4: Meeting Arrangements & Verification Images */}
-      <section className="space-y-4 pt-4 border-t border-border/70">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Section 4 — Meeting Arrangements & Media
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Meeting Hall / Stage
-            </label>
-            <select
-              disabled={!isEditable}
-              value={form.meetingHallStage}
-              onChange={(e) => updateField("meetingHallStage", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              {HALL_STAGE_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Sound System
-            </label>
-            <select
-              disabled={!isEditable}
-              value={form.soundSystem}
-              onChange={(e) => updateField("soundSystem", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              {SOUND_SYSTEM_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Accommodation for Team
-            </label>
-            <select
-              disabled={!isEditable}
-              value={form.accommodationTeam}
-              onChange={(e) => updateField("accommodationTeam", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              {ACCOMMODATION_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">
-              Volunteer Support
-            </label>
-            <select
-              disabled={!isEditable}
-              value={form.volunteerSupport}
-              onChange={(e) => updateField("volunteerSupport", e.target.value)}
-              className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-            >
-              {VOLUNTEER_SUPPORT_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
+      {/* Section 06 — Photographic Evidence */}
+      <DocumentSection id="v-sec-06" number="06" title="Photographic Evidence" subtitle="1–5 Photographs">
+        <div data-field-key="images">
+          <DocumentMediaGallery
+            images={form.images}
+            onChange={(imgs) => updateField("images", imgs)}
+            category="VERIFICATION_IMAGE"
+            recordId={meetingReportId || "draft"}
+            minImages={1}
+            maxImages={5}
+            editable={mode === "edit"}
+            label="Verification Photographs"
+            error={fieldErrors.images}
+          />
         </div>
-
-        <MediaUploader
-          category="VERIFICATION_IMAGE"
-          recordId={meetingReportId}
-          minCount={1}
-          maxCount={5}
-          disabled={!isEditable}
-          value={form.images}
-          onChange={(files) => updateField("images", files)}
-        />
-      </section>
-
-      {/* Action Buttons */}
-      {isEditable && (
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border/70">
-          <button
-            type="button"
-            disabled={saving || submitting}
-            onClick={() => handleSaveOrSubmit(false)}
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-border bg-card hover:bg-accent text-sm font-semibold text-foreground cursor-pointer disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            <span>Save Draft</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={saving || submitting}
-            onClick={() => handleSaveOrSubmit(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-primary hover:bg-primary-hover text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
-          >
-            {submitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-            <span>Submit Verification</span>
-          </button>
-        </div>
-      )}
-    </div>
+      </DocumentSection>
+    </MinistryDocumentLayout>
   );
 }

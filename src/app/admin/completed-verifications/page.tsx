@@ -334,7 +334,7 @@ export default function CompletedVerificationsPage() {
                               </div>
                               <span className="text-[11px] text-foreground/50 flex items-center gap-1">
                                 <Building className="h-3 w-3 shrink-0" />
-                                {record.reportTitle || "Outreach Meeting"}
+                                {record.churchMinistryName || record.reportTitle || record.convenerName}
                               </span>
                             </div>
                           </td>

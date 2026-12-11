@@ -5,6 +5,7 @@ import {
   validateMediaUpload,
   uploadToStorage,
   deleteFromStorage,
+  resolveMediaMimeType,
 } from "@/lib/storage";
 
 export const maxDuration = 60; // Allow 60s for video uploads
@@ -97,10 +98,11 @@ export async function POST(request: Request) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
+    const resolvedMime = resolveMediaMimeType(file.type, file.name);
     const { path, publicUrl } = await uploadToStorage(
       buffer,
       storagePath,
-      file.type || "application/octet-stream",
+      resolvedMime,
       file.name
     );
 
@@ -111,7 +113,7 @@ export async function POST(request: Request) {
         storagePath: path,
         fileUrl: publicUrl,
         fileSize: file.size,
-        mimeType: file.type || (expectedKind === "VIDEO" ? "video/mp4" : "image/jpeg"),
+        mimeType: resolvedMime !== "application/octet-stream" ? resolvedMime : (expectedKind === "VIDEO" ? "video/mp4" : "image/jpeg"),
         mediaType: validation.mediaType,
       },
     });

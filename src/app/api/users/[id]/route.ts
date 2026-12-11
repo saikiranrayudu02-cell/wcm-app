@@ -174,7 +174,7 @@ export async function PUT(
           data: { password: newPasswordHash },
         });
       }
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({ message: "User Updated Successfully" });
   } catch (err) {
@@ -227,7 +227,13 @@ export async function DELETE(
     });
 
     return NextResponse.json({ message: "User Deleted Successfully" });
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.code === "P2003") {
+      return NextResponse.json(
+        { error: "Cannot delete user with existing meetings, reports, or audit history. Deactivate the account instead." },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }

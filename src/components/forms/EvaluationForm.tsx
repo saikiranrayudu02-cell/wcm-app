@@ -1,32 +1,71 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { Loader2, Lock, Save, Send, AlertCircle } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Lock } from "lucide-react";
 import { toast } from "sonner";
-import { MediaUploader } from "@/components/media-uploader";
-import { FormStatusBadge } from "@/components/form-status-badge";
 import {
   CONGREGATION_RESPONSE_OPTIONS,
-  createEmptyEvaluationForm,
-  EvaluationFormData,
   FUTURE_OPPORTUNITIES_OPTIONS,
-  isFormEditableByCoordinator,
-  isVerificationFinallyApproved,
   LOCAL_INFLUENCE_OPTIONS,
+  MediaItem,
   OUTCOME_OPTIONS,
   PASTOR_NETWORK_OPTIONS,
+  EvaluationFormData,
+  isVerificationFinallyApproved,
   validateEvaluationForSubmission,
 } from "@/lib/form-schemas";
+import { formatDateIST } from "@/lib/date-ist";
+import {
+  DocumentActionBar,
+  DocumentChoiceField,
+  DocumentDateField,
+  DocumentHeaderMeta,
+  DocumentMode,
+  DocumentMultiCheckField,
+  DocumentNumberField,
+  DocumentSection,
+  DocumentSelectField,
+  DocumentTextArea,
+  DocumentTextField,
+  MinistryDocumentLayout,
+} from "@/components/documents/MinistryDocumentPrimitives";
+import { DocumentMediaGallery } from "@/components/documents/DocumentMediaGallery";
+import { DocumentVideoUploader } from "@/components/documents/DocumentVideoUploader";
 
 interface EvaluationFormProps {
   meetingReportId: string;
-  meetingReferenceId?: string | null;
+  meetingReferenceId?: string;
   verificationStatus: string;
   status: string;
-  initialData: any;
+  initialData?: any;
   assignedCoordinatorName?: string;
-  onSaved?: () => Promise<void> | void;
-  onSubmitted?: () => Promise<void> | void;
+  documentMeta?: Partial<DocumentHeaderMeta>;
+  onSaved?: () => void;
+  onSubmitted?: () => void;
+}
+
+const EVALUATION_SECTIONS = [
+  { id: "e-sec-01", num: "01", label: "Assessment" },
+  { id: "e-sec-02", num: "02", label: "Opportunities" },
+  { id: "e-sec-03", num: "03", label: "Observations" },
+  { id: "e-sec-04", num: "04", label: "Evidence" },
+  { id: "e-sec-05", num: "05", label: "Sign-Off" },
+];
+
+function mapEvaluationErrorToKey(err: string): string {
+  const low = err.toLowerCase();
+  if (low.includes("outcome")) return "overallMeetingOutcome";
+  if (low.includes("congregation")) return "congregationResponse";
+  if (low.includes("following wcm")) return "followingWcmMembersCount";
+  if (low.includes("strengths")) return "strengthsObserved";
+  if (low.includes("challenges")) return "challengesObserved";
+  if (low.includes("opportunity for wcm")) return "opportunityForWcm";
+  if (low.includes("coordinator")) return "coordinatorName";
+  if (low.includes("designation")) return "designation";
+  if (low.includes("signature")) return "signature";
+  if (low.includes("photo") || low.includes("image")) return "images";
+  if (low.includes("video")) return "videos";
+  return "general";
 }
 
 export function EvaluationForm({
@@ -36,57 +75,124 @@ export function EvaluationForm({
   status,
   initialData,
   assignedCoordinatorName,
+  documentMeta,
   onSaved,
   onSubmitted,
 }: EvaluationFormProps) {
-  const isUnlocked = isVerificationFinallyApproved(verificationStatus);
-  const isEditable = isUnlocked && isFormEditableByCoordinator(status);
+  const isLocked = !isVerificationFinallyApproved(verificationStatus);
+  const canEdit = !isLocked && (status === "PENDING" || status === "REJECTED");
 
-  const buildInitial = useMemo(() => {
-    return () => {
-      const media = Array.isArray(initialData?.media) ? initialData.media : [];
-      const images = media.filter((m: any) => m.mediaType !== "VIDEO");
-      const videos = media.filter((m: any) => m.mediaType === "VIDEO");
+  const buildInitialState = useCallback((): EvaluationFormData => {
+    const rawMedia: any[] = Array.isArray(initialData?.media) ? initialData.media : [];
+    const existingImages: MediaItem[] = rawMedia
+      .filter((m) => m.mediaType !== "VIDEO")
+      .map((m) => ({
+        id: m.id,
+        fileName: m.fileName || "photo.jpg",
+        storagePath: m.storagePath || m.fileUrl,
+        fileUrl: m.fileUrl,
+        fileSize: m.fileSize || 0,
+        mimeType: m.mimeType || "image/jpeg",
+        mediaType: "IMAGE" as const,
+      }));
+    const existingVideos: MediaItem[] = rawMedia
+      .filter((m) => m.mediaType === "VIDEO")
+      .map((m) => ({
+        id: m.id,
+        fileName: m.fileName || "video.mp4",
+        storagePath: m.storagePath || m.fileUrl,
+        fileUrl: m.fileUrl,
+        fileSize: m.fileSize || 0,
+        mimeType: m.mimeType || "video/mp4",
+        mediaType: "VIDEO" as const,
+      }));
 
-      return createEmptyEvaluationForm({
-        overallMeetingOutcome: initialData?.overallMeetingOutcome || "Good",
-        congregationResponse: initialData?.congregationResponse || "Positive & Engaged",
-        continueFellowship:
-          initialData?.continueFellowship !== undefined
-            ? Boolean(initialData.continueFellowship)
-            : true,
-        futureOpportunities: Array.isArray(initialData?.futureOpportunities)
-          ? initialData.futureOpportunities
-          : [],
-        localChurchInfluence: initialData?.localChurchInfluence || "Medium",
-        networkOfPastors: initialData?.networkOfPastors || "Moderate",
-        followingWcmMembersCount: initialData?.followingWcmMembersCount ?? 0,
-        strengthsObserved: initialData?.strengthsObserved || "",
-        challengesObserved: initialData?.challengesObserved || "",
-        opportunityForWcm: initialData?.opportunityForWcm || "",
-        coordinatorName: initialData?.coordinatorName || assignedCoordinatorName || "",
-        designation: initialData?.designation || "Coordinator",
-        signature: initialData?.signature || "",
-        submissionDate: initialData?.submissionDate
-          ? new Date(initialData.submissionDate).toISOString().split("T")[0]
-          : new Date().toISOString().split("T")[0],
-        images,
-        videos,
-      });
+    const subDate = initialData?.submissionDate
+      ? typeof initialData.submissionDate === "string"
+        ? initialData.submissionDate.split("T")[0]
+        : new Date(initialData.submissionDate).toISOString().split("T")[0]
+      : formatDateIST(new Date());
+
+    return {
+      overallMeetingOutcome: initialData?.overallMeetingOutcome ?? "Good",
+      congregationResponse: initialData?.congregationResponse ?? "Positive & Engaged",
+      continueFellowship:
+        initialData?.continueFellowship !== undefined ? Boolean(initialData.continueFellowship) : true,
+      futureOpportunities: Array.isArray(initialData?.futureOpportunities)
+        ? initialData.futureOpportunities
+        : [],
+      localChurchInfluence: initialData?.localChurchInfluence ?? "Medium",
+      networkOfPastors: initialData?.networkOfPastors ?? "Moderate",
+      followingWcmMembersCount: initialData?.followingWcmMembersCount ?? 0,
+      strengthsObserved: initialData?.strengthsObserved ?? "",
+      challengesObserved: initialData?.challengesObserved ?? "",
+      opportunityForWcm: initialData?.opportunityForWcm ?? "",
+      coordinatorName: initialData?.coordinatorName || assignedCoordinatorName || "",
+      designation: initialData?.designation ?? "Coordinator",
+      signature: initialData?.signature ?? "",
+      submissionDate: subDate,
+      images: existingImages.length > 0 ? existingImages : initialData?.images || [],
+      videos: existingVideos.length > 0 ? existingVideos : initialData?.videos || [],
     };
   }, [initialData, assignedCoordinatorName]);
 
-  const [form, setForm] = useState<EvaluationFormData>(buildInitial);
+  const [form, setForm] = useState<EvaluationFormData>(() => buildInitialState());
+  const [followersDraftEmpty, setFollowersDraftEmpty] = useState(false);
+  const [mode, setMode] = useState<DocumentMode>(() => (canEdit ? "edit" : "submitted"));
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
+  const isDirtyRef = useRef(false);
+  const loadedSyncKeyRef = useRef<string>("");
+
+  const syncKey = `${meetingReportId}::${initialData?.id || "new"}::${status}`;
   useEffect(() => {
-    setForm(buildInitial());
-    setValidationErrors([]);
-  }, [meetingReportId, buildInitial]);
+    if (loadedSyncKeyRef.current !== syncKey && !isDirtyRef.current) {
+      loadedSyncKeyRef.current = syncKey;
+      setForm(buildInitialState());
+      setFollowersDraftEmpty(false);
+      setFieldErrors({});
+      setValidationErrors([]);
+    }
+  }, [syncKey, buildInitialState]);
+
+  useEffect(() => {
+    setMode((prev) => {
+      if (!canEdit) return "submitted";
+      return prev === "submitted" ? "edit" : prev;
+    });
+  }, [canEdit]);
+
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (isDirtyRef.current && canEdit) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [canEdit]);
+
+  const updateField = <K extends keyof EvaluationFormData>(
+    key: K,
+    val: EvaluationFormData[K]
+  ) => {
+    isDirtyRef.current = true;
+    setForm((prev) => ({ ...prev, [key]: val }));
+    if (fieldErrors[key as string]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[key as string];
+        return next;
+      });
+    }
+  };
 
   const toggleOpportunity = (opt: string) => {
+    isDirtyRef.current = true;
     setForm((prev) => {
       const exists = prev.futureOpportunities.includes(opt);
       return {
@@ -98,26 +204,39 @@ export function EvaluationForm({
     });
   };
 
-  const handleSaveOrSubmit = async (submit: boolean) => {
-    if (!isUnlocked) {
-      toast.error("Evaluation Form is locked until Verification receives final Admin approval.");
-      return;
+  const runValidation = (): boolean => {
+    const errors = validateEvaluationForSubmission(form, form.images, form.videos);
+    if (errors.length === 0) {
+      setValidationErrors([]);
+      setFieldErrors({});
+      return true;
     }
-    if (!isEditable) {
-      toast.error(`Evaluation Form cannot be edited while status is ${status}.`);
+    const mapped: Record<string, string> = {};
+    let firstKey: string | null = null;
+    for (const err of errors) {
+      const k = mapEvaluationErrorToKey(err);
+      if (!mapped[k]) mapped[k] = err;
+      if (!firstKey && k !== "general") firstKey = k;
+    }
+    setValidationErrors(errors);
+    setFieldErrors(mapped);
+    toast.error(`Please fix ${errors.length} validation issue(s) before submitting.`);
+    if (firstKey) {
+      setTimeout(() => {
+        document
+          .querySelector(`[data-field-key="${firstKey}"]`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 50);
+    }
+    return false;
+  };
+
+  const handleSave = async (submit: boolean) => {
+    if (submit && !runValidation()) {
+      setMode("edit");
       return;
     }
 
-    if (submit) {
-      const errs = validateEvaluationForSubmission(form, form.images, form.videos);
-      if (errs.length > 0) {
-        setValidationErrors(errs);
-        toast.error(errs[0]);
-        return;
-      }
-    }
-
-    setValidationErrors([]);
     if (submit) setSubmitting(true);
     else setSaving(true);
 
@@ -133,80 +252,89 @@ export function EvaluationForm({
           videos: form.videos,
         }),
       });
-      const data = await res.json();
+      const json = await res.json();
       if (!res.ok) {
-        if (Array.isArray(data.details) && data.details.length > 0) {
-          setValidationErrors(data.details);
-          toast.error(data.details[0]);
-        } else {
-          toast.error(data.error || "Failed to save Evaluation Form");
-        }
-        return;
+        if (Array.isArray(json.errors)) setValidationErrors(json.errors);
+        throw new Error(json.error || "Failed to save Evaluation Form");
       }
 
-      toast.success(
-        submit
-          ? "After-Meeting Evaluation Form submitted for Zonal Leader → State Leader → Admin review!"
-          : "Evaluation draft saved!"
-      );
-      if (submit && onSubmitted) await onSubmitted();
-      else if (!submit && onSaved) await onSaved();
-    } catch {
-      toast.error("Network error saving Evaluation Form");
+      isDirtyRef.current = false;
+      setValidationErrors([]);
+      setFieldErrors({});
+      if (submit) {
+        toast.success("After-Meeting Evaluation submitted for Zonal Leader review.");
+        onSubmitted?.();
+      } else {
+        toast.success("Evaluation draft saved.");
+        onSaved?.();
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Error saving evaluation document.");
     } finally {
       setSaving(false);
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="space-y-5 text-left">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/70">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-foreground">
-              After-Meeting Evaluation Form
-            </h2>
-            {meetingReferenceId && (
-              <span className="text-xs font-mono font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">
-                {meetingReferenceId}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Document outcomes, follow-up opportunities, and upload meeting photos & video.
-          </p>
-        </div>
-        <FormStatusBadge status={status} isLocked={!isUnlocked} />
+  if (isLocked) {
+    return (
+      <div className="max-w-4xl mx-auto p-6 rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/20 text-center space-y-2">
+        <Lock className="h-7 w-7 text-amber-600 dark:text-amber-400 mx-auto" />
+        <h3 className="text-sm font-bold text-[#101F33] dark:text-slate-100">
+          After-Meeting Evaluation Locked
+        </h3>
+        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+          The Verification Document must receive final Admin approval before the Evaluation unlocks.
+        </p>
       </div>
+    );
+  }
 
-      {!isUnlocked ? (
-        <div className="p-4 rounded-xl bg-muted/60 border border-border flex items-start gap-3 text-xs text-muted-foreground">
-          <Lock className="h-4 w-4 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold text-foreground">After-Meeting Evaluation Locked</p>
-            <p className="mt-0.5">
-              This form unlocks only after the Verification Form receives final Admin approval (current Verification status:{" "}
-              <strong>{verificationStatus.replace(/_/g, " ")}</strong>).
-            </p>
-          </div>
-        </div>
-      ) : !isEditable ? (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-700 dark:text-amber-300">
-          <Lock className="h-4 w-4 shrink-0" />
-          <span>
-            Evaluation Form is currently <strong>{status.replace(/_/g, " ")}</strong> and is read-only.
-          </span>
-        </div>
-      ) : null}
+  const headerMeta: DocumentHeaderMeta = {
+    title: "AFTER-MEETING EVALUATION",
+    subtitle: "Ministry Assessment & Follow-up Documentation",
+    meetingReferenceId: meetingReferenceId || documentMeta?.meetingReferenceId,
+    churchMinistryName: documentMeta?.churchMinistryName,
+    scheduledDate: documentMeta?.scheduledDate,
+    coordinatorName: documentMeta?.coordinatorName || form.coordinatorName,
+    state: documentMeta?.state,
+    region: documentMeta?.region,
+    zone: documentMeta?.zone,
+    district: documentMeta?.district,
+    status,
+  };
 
-      {validationErrors.length > 0 && (
-        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 space-y-1 text-xs text-red-600 dark:text-red-400">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <AlertCircle className="h-4 w-4" />
-            <span>Please fix the following:</span>
+  return (
+    <MinistryDocumentLayout
+      header={headerMeta}
+      mode={mode}
+      sections={EVALUATION_SECTIONS}
+      footer={
+        <DocumentActionBar
+          mode={mode}
+          canEdit={canEdit}
+          saving={saving}
+          submitting={submitting}
+          onSaveDraft={() => handleSave(false)}
+          onPreview={() => {
+            if (runValidation()) {
+              setMode("preview");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+          }}
+          onBackToEdit={() => setMode("edit")}
+          onSubmit={() => handleSave(true)}
+          submitLabel="Submit Evaluation"
+        />
+      }
+    >
+      {validationErrors.length > 0 && mode === "edit" && (
+        <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 space-y-1">
+          <div className="flex items-center gap-1.5 text-red-700 dark:text-red-300 font-bold text-xs">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>Please complete the required fields:</span>
           </div>
-          <ul className="list-disc pl-5 space-y-0.5">
+          <ul className="list-disc list-inside text-xs text-red-600 dark:text-red-300 space-y-0.5 pl-1">
             {validationErrors.map((err, i) => (
               <li key={i}>{err}</li>
             ))}
@@ -214,295 +342,200 @@ export function EvaluationForm({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Overall Meeting Outcome *
-          </label>
-          <select
-            disabled={!isEditable}
+      {/* Section 01 — Meeting Assessment */}
+      <DocumentSection id="e-sec-01" number="01" title="Meeting Assessment">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          <DocumentSelectField
+            fieldKey="overallMeetingOutcome"
+            label="Overall Meeting Outcome"
             value={form.overallMeetingOutcome}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, overallMeetingOutcome: e.target.value }))
-            }
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-          >
-            {OUTCOME_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Congregation Response *
-          </label>
-          <select
-            disabled={!isEditable}
+            options={OUTCOME_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("overallMeetingOutcome", v)}
+            required
+            mode={mode}
+            error={fieldErrors.overallMeetingOutcome}
+          />
+          <DocumentSelectField
+            fieldKey="congregationResponse"
+            label="Congregation Response"
             value={form.congregationResponse}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, congregationResponse: e.target.value }))
-            }
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-          >
-            {CONGREGATION_RESPONSE_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Desire to Continue Fellowship *
-          </label>
-          <select
-            disabled={!isEditable}
-            value={String(form.continueFellowship)}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, continueFellowship: e.target.value === "true" }))
-            }
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-          >
-            <option value="true">Yes, Highly Interested</option>
-            <option value="false">No / Undecided</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Following WCM Members Count
-          </label>
-          <input
-            type="number"
+            options={CONGREGATION_RESPONSE_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("congregationResponse", v)}
+            required
+            mode={mode}
+            error={fieldErrors.congregationResponse}
+          />
+          <DocumentChoiceField
+            fieldKey="continueFellowship"
+            label="Desire to Continue Fellowship"
+            value={form.continueFellowship ? "true" : "false"}
+            options={[
+              { value: "true", label: "Yes, Highly Interested" },
+              { value: "false", label: "No / Undecided" },
+            ]}
+            onChange={(v) => updateField("continueFellowship", v === "true")}
+            required
+            mode={mode}
+          />
+          <DocumentNumberField
+            fieldKey="followingWcmMembersCount"
+            label="Following WCM Members Count"
+            value={followersDraftEmpty ? "" : form.followingWcmMembersCount}
+            onChange={(v) => {
+              if (v === "") {
+                setFollowersDraftEmpty(true);
+                updateField("followingWcmMembersCount", 0);
+              } else {
+                setFollowersDraftEmpty(false);
+                updateField("followingWcmMembersCount", v);
+              }
+            }}
             min={0}
-            step={1}
-            disabled={!isEditable}
-            value={form.followingWcmMembersCount}
-            onChange={(e) =>
-              setForm((p) => ({
-                ...p,
-                followingWcmMembersCount: Math.max(0, parseInt(e.target.value || "0", 10) || 0),
-              }))
-            }
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
+            large
+            mode={mode}
+            error={fieldErrors.followingWcmMembersCount}
           />
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Local Church Influence
-          </label>
-          <select
-            disabled={!isEditable}
+          <DocumentSelectField
+            fieldKey="localChurchInfluence"
+            label="Local Church Influence"
             value={form.localChurchInfluence}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, localChurchInfluence: e.target.value }))
-            }
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-          >
-            {LOCAL_INFLUENCE_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Network of Pastors
-          </label>
-          <select
-            disabled={!isEditable}
+            options={LOCAL_INFLUENCE_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("localChurchInfluence", v)}
+            mode={mode}
+          />
+          <DocumentSelectField
+            fieldKey="networkOfPastors"
+            label="Network of Pastors"
             value={form.networkOfPastors}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, networkOfPastors: e.target.value }))
-            }
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
-          >
-            {PASTOR_NETWORK_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
+            options={PASTOR_NETWORK_OPTIONS.map((o) => ({ value: o, label: o }))}
+            onChange={(v) => updateField("networkOfPastors", v)}
+            mode={mode}
+          />
         </div>
-      </div>
+      </DocumentSection>
 
-      {/* Future Opportunities */}
-      <div>
-        <label className="block text-xs font-medium text-foreground mb-2">
-          Future Opportunities for WCM
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {FUTURE_OPPORTUNITIES_OPTIONS.map((opt) => {
-            const selected = form.futureOpportunities.includes(opt);
-            return (
-              <button
-                key={opt}
-                type="button"
-                disabled={!isEditable}
-                onClick={() => toggleOpportunity(opt)}
-                className={`px-3 h-9 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
-                  selected
-                    ? "border-primary bg-primary text-white"
-                    : "border-border bg-card hover:bg-accent text-foreground"
-                }`}
-              >
-                {opt}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Section 02 — Future Opportunities */}
+      <DocumentSection id="e-sec-02" number="02" title="Future Opportunities">
+        <DocumentMultiCheckField
+          fieldKey="futureOpportunities"
+          label="Select all applicable follow-up opportunities"
+          values={form.futureOpportunities}
+          options={FUTURE_OPPORTUNITIES_OPTIONS}
+          onToggle={toggleOpportunity}
+          mode={mode}
+        />
+      </DocumentSection>
 
-      {/* Qualitative Reflections */}
-      <div className="grid grid-cols-1 gap-4">
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Strengths Observed *
-          </label>
-          <textarea
-            rows={3}
-            disabled={!isEditable}
+      {/* Section 03 — Detailed Observations */}
+      <DocumentSection id="e-sec-03" number="03" title="Detailed Observations">
+        <div className="space-y-4">
+          <DocumentTextArea
+            fieldKey="strengthsObserved"
+            label="Strengths Observed"
             value={form.strengthsObserved}
-            onChange={(e) => setForm((p) => ({ ...p, strengthsObserved: e.target.value }))}
-            className="w-full rounded-xl border border-border bg-input p-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("strengthsObserved", v)}
+            required
+            minRows={3}
+            placeholder="Describe key spiritual strengths, hospitality, and coordination observed..."
+            mode={mode}
+            error={fieldErrors.strengthsObserved}
           />
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Challenges Observed *
-          </label>
-          <textarea
-            rows={3}
-            disabled={!isEditable}
+          <DocumentTextArea
+            fieldKey="challengesObserved"
+            label="Challenges Observed"
             value={form.challengesObserved}
-            onChange={(e) => setForm((p) => ({ ...p, challengesObserved: e.target.value }))}
-            className="w-full rounded-xl border border-border bg-input p-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("challengesObserved", v)}
+            required
+            minRows={3}
+            placeholder="Describe logistical, spiritual, or follow-up challenges..."
+            mode={mode}
+            error={fieldErrors.challengesObserved}
           />
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Opportunity for WCM *
-          </label>
-          <textarea
-            rows={2}
-            disabled={!isEditable}
+          <DocumentTextArea
+            fieldKey="opportunityForWcm"
+            label="Opportunity for WCM"
             value={form.opportunityForWcm}
-            onChange={(e) => setForm((p) => ({ ...p, opportunityForWcm: e.target.value }))}
-            className="w-full rounded-xl border border-border bg-input p-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("opportunityForWcm", v)}
+            required
+            minRows={3}
+            placeholder="Describe ministry expansion or follow-up opportunities for WCM..."
+            mode={mode}
+            error={fieldErrors.opportunityForWcm}
           />
         </div>
-      </div>
+      </DocumentSection>
 
-      {/* Sign-Off */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Coordinator Name *
-          </label>
-          <input
-            type="text"
-            disabled={!isEditable}
+      {/* Section 04 — Meeting Evidence */}
+      <DocumentSection id="e-sec-04" number="04" title="Meeting Evidence" subtitle="1–5 Photos & 1 Video">
+        <div className="space-y-5">
+          <div data-field-key="images">
+            <DocumentMediaGallery
+              images={form.images}
+              onChange={(imgs) => updateField("images", imgs)}
+              category="EVALUATION_IMAGE"
+              recordId={meetingReportId || "draft"}
+              minImages={1}
+              maxImages={5}
+              editable={mode === "edit"}
+              label="Evaluation Photographs"
+              error={fieldErrors.images}
+            />
+          </div>
+          <div data-field-key="videos">
+            <DocumentVideoUploader
+              videos={form.videos}
+              onChange={(vids) => updateField("videos", vids)}
+              recordId={meetingReportId || "draft"}
+              editable={mode === "edit"}
+              label="Evaluation Video Recording"
+              error={fieldErrors.videos}
+            />
+          </div>
+        </div>
+      </DocumentSection>
+
+      {/* Section 05 — Declaration & Sign-Off */}
+      <DocumentSection id="e-sec-05" number="05" title="Declaration & Sign-Off">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          <DocumentTextField
+            fieldKey="coordinatorName"
+            label="Coordinator Name"
             value={form.coordinatorName}
-            onChange={(e) => setForm((p) => ({ ...p, coordinatorName: e.target.value }))}
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("coordinatorName", v)}
+            required
+            placeholder="Full name of submitting coordinator"
+            mode={mode}
+            error={fieldErrors.coordinatorName}
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Designation *
-          </label>
-          <input
-            type="text"
-            disabled={!isEditable}
+          <DocumentTextField
+            fieldKey="designation"
+            label="Designation"
             value={form.designation}
-            onChange={(e) => setForm((p) => ({ ...p, designation: e.target.value }))}
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("designation", v)}
+            required
+            placeholder="e.g. Coordinator"
+            mode={mode}
+            error={fieldErrors.designation}
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Signature / Consent *
-          </label>
-          <input
-            type="text"
-            disabled={!isEditable}
+          <DocumentTextField
+            fieldKey="signature"
+            label="Signature / Consent"
             value={form.signature}
-            onChange={(e) => setForm((p) => ({ ...p, signature: e.target.value }))}
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("signature", v)}
+            required
+            placeholder="Type your full name to confirm submission"
+            mode={mode}
+            error={fieldErrors.signature}
           />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            Submission Date
-          </label>
-          <input
-            type="date"
-            disabled={!isEditable}
+          <DocumentDateField
+            fieldKey="submissionDate"
+            label="Submission Date"
             value={form.submissionDate}
-            onChange={(e) => setForm((p) => ({ ...p, submissionDate: e.target.value }))}
-            className="w-full h-11 rounded-xl border border-border bg-input px-3.5 text-sm text-foreground disabled:opacity-60"
+            onChange={(v) => updateField("submissionDate", v)}
+            mode={mode}
           />
         </div>
-      </div>
-
-      {/* Media Uploads */}
-      <div className="space-y-4 pt-2">
-        <MediaUploader
-          category="EVALUATION_IMAGE"
-          recordId={meetingReportId}
-          minCount={1}
-          maxCount={5}
-          disabled={!isEditable}
-          value={form.images}
-          onChange={(files) => setForm((p) => ({ ...p, images: files }))}
-        />
-        <MediaUploader
-          category="EVALUATION_VIDEO"
-          recordId={meetingReportId}
-          minCount={1}
-          maxCount={1}
-          disabled={!isEditable}
-          value={form.videos}
-          onChange={(files) => setForm((p) => ({ ...p, videos: files }))}
-        />
-      </div>
-
-      {isEditable && (
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-border/70">
-          <button
-            type="button"
-            disabled={saving || submitting}
-            onClick={() => handleSaveOrSubmit(false)}
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-border bg-card hover:bg-accent text-sm font-semibold text-foreground cursor-pointer disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            <span>Save Draft</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={saving || submitting}
-            onClick={() => handleSaveOrSubmit(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-primary hover:bg-primary-hover text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
-          >
-            {submitting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-            <span>Submit Evaluation</span>
-          </button>
-        </div>
-      )}
-    </div>
+      </DocumentSection>
+    </MinistryDocumentLayout>
   );
 }

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 import { validateHierarchyScope, getActiveZonalLeader, logOrganizationAction } from "@/lib/hierarchy";
 
@@ -21,16 +20,10 @@ export async function GET(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    const { role: sessionRole, id: sessionUserId, state: userState, zone: userZone } = sessionUser;
+    const { role: sessionRole, id: sessionUserId, state: userState, zone: userZone } = authRes.user;
 
     const { id: targetUserId } = await props.params;
 
@@ -118,18 +111,9 @@ export async function PUT(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    if (sessionUser.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const { id: targetUserId } = await props.params;
     const body = await request.json();
@@ -147,7 +131,19 @@ export async function PUT(
     const updateData: any = {};
     if (validated.name !== undefined) updateData.name = validated.name;
     if (validated.phoneNumber !== undefined) updateData.phoneNumber = validated.phoneNumber;
-    if (validated.email !== undefined && validated.email) updateData.email = validated.email;
+    if (validated.email !== undefined && validated.email) {
+      const normalizedEmail = validated.email.trim().toLowerCase();
+      if (normalizedEmail !== existingUser.email.toLowerCase()) {
+        const dupEmail = await prisma.user.findFirst({
+          where: { email: { equals: normalizedEmail, mode: "insensitive" }, NOT: { id: targetUserId } },
+          select: { id: true },
+        });
+        if (dupEmail) {
+          return NextResponse.json({ error: "Email address is already in use" }, { status: 409 });
+        }
+      }
+      updateData.email = normalizedEmail;
+    }
 
     // Geographic update validation
     if (validated.stateId !== undefined || validated.zoneId !== undefined || validated.districtId !== undefined) {
@@ -221,7 +217,7 @@ export async function PUT(
       });
 
       return user;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       message: "User updated successfully",

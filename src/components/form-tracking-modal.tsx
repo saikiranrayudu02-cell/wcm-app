@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { FormStatusBadge } from "@/components/form-status-badge";
 import { WorkflowTimeline } from "@/components/workflow-timeline";
+import { SubmittedDocumentView } from "@/components/documents/SubmittedDocumentView";
 
 export interface FormTrackingModalProps {
   isOpen: boolean;
@@ -114,7 +115,7 @@ export function FormTrackingModal({
       return status === "FORWARDED_TO_STATE";
     }
     if (currentRole === "ADMIN") {
-      return status === "FORWARDED_TO_ADMIN" || status === "SUBMITTED" || status === "FORWARDED_TO_STATE";
+      return status === "FORWARDED_TO_ADMIN";
     }
     return false;
   };
@@ -135,7 +136,7 @@ export function FormTrackingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
-      <div className="relative w-full max-w-4xl bg-card border-t sm:border border-border rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92dvh] flex flex-col text-left sm:my-auto overflow-hidden animate-sheetSlideUp sm:animate-modal pb-[var(--sab)] sm:pb-0">
+      <div className="relative w-full max-w-5xl bg-card border-t sm:border border-border rounded-none sm:rounded-2xl shadow-2xl h-dvh sm:h-auto sm:max-h-[92dvh] flex flex-col text-left sm:my-auto overflow-hidden animate-sheetSlideUp sm:animate-modal pb-[var(--sab)] sm:pb-0">
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0 bg-muted/40">
           <div className="h-1.5 w-11 rounded-full bg-border" />
         </div>
@@ -147,7 +148,7 @@ export function FormTrackingModal({
                 {report?.meetingReferenceId || report?.identity?.meetingReferenceId || report?.reportId || "..."}
               </span>
               <h3 className="text-base font-black text-foreground uppercase tracking-wider">
-                {report?.title || `Outreach Meeting ${report?.meetingReferenceId || report?.reportId}`}
+                {report?.verification?.churchMinistryName || report?.title || report?.convenerName || report?.meetingReferenceId || report?.reportId}
               </h3>
               <span className="inline-flex rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-400 border border-blue-500/20">
                 Status: {report?.status?.replace(/_/g, " ")} (v{report?.version || 1})
@@ -281,126 +282,39 @@ export function FormTrackingModal({
                 </div>
               )}
 
-              {/* 3. Form Data Details for Active Tab */}
+              {/* 3. Form Data Details for Active Tab — Full Digital Document */}
               {activeTab === 1 && (
-                <div className="space-y-4">
-                  <h4 className="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-2 border-b border-border pb-2">
-                    <FileCheck className="h-4 w-4 text-primary" />
-                    Verification Sheet Data
-                  </h4>
-
-                  {report.verification ? (
-                    <div className="space-y-3 bg-muted/40 border border-border rounded-xl p-4 text-xs font-semibold">
-                      {/* Basic & Meeting */}
-                      <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-primary block mb-2 border-b border-border pb-1">Basic & Meeting Details</span>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Convener Name</span><span className="text-foreground font-bold">{report.verification.convenerName || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Church Ministry</span><span className="text-foreground font-bold">{report.verification.churchMinistryName || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Location</span><span className="text-foreground">{report.verification.stateDistrictCity || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Contact</span><span className="text-primary">{report.verification.contactNumber || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Dates / Days</span><span className="text-foreground">{report.verification.meetingDates || "N/A"} ({report.verification.numberOfDays || 0} days)</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Expected Attendance</span><span className="text-emerald-600 dark:text-emerald-400 font-bold">{report.verification.expectedAttendance || 0} attendees</span></div>
-                        </div>
-                      </div>
-
-                      {/* Ministry Background */}
-                      <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-primary block mb-2 border-b border-border pb-1">Ministry Background</span>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Years of Ministry</span><span className="text-foreground font-bold">{report.verification.yearsOfMinistry || 0} Years</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Church Members</span><span className="text-foreground font-bold">{report.verification.churchMembers || 0}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Workers & Leaders</span><span className="text-foreground font-bold">{report.verification.workersLeaders || 0}</span></div>
-                        </div>
-                      </div>
-
-                      {/* WCM Connection */}
-                      <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-primary block mb-2 border-b border-border pb-1">WCM Connection</span>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Know About WCM</span><span className="text-foreground">{report.verification.knowAboutWcm || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Read WCM Books?</span><span className="text-foreground font-bold">{report.verification.readWcmBooks ? "Yes" : "No"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Attended Prophet Kiran Meeting?</span><span className="text-foreground font-bold">{report.verification.attendedProphetMeeting ? "Yes" : "No"}</span></div>
-                        </div>
-                      </div>
-
-                      {/* Arrangements */}
-                      <div>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-primary block mb-2 border-b border-border pb-1">Arrangements</span>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Hall & Stage</span><span className="text-foreground">{report.verification.meetingHallStage || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Sound System</span><span className="text-foreground">{report.verification.soundSystem || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Accommodation</span><span className="text-foreground">{report.verification.accommodationTeam || "N/A"}</span></div>
-                          <div><span className="text-muted-foreground uppercase text-[9px] font-bold block mb-0.5">Volunteer Support</span><span className="text-foreground">{report.verification.volunteerSupport || "N/A"}</span></div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic">No verification sheet entered yet.</p>
-                  )}
-                </div>
+                report.verification ? (
+                  <SubmittedDocumentView report={report} formType="VERIFICATION" />
+                ) : (
+                  <p className="text-xs text-muted-foreground italic">No verification sheet entered yet.</p>
+                )
               )}
 
               {activeTab === 2 && (
-                <div className="space-y-4">
-                  <h4 className="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-2 border-b border-border pb-2">
-                    <FileSpreadsheet className="h-4 w-4 text-primary" />
-                    Attendance Record Data
-                  </h4>
-
-                  {isAttendanceLocked ? (
-                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2 font-medium">
-                      <Lock className="h-4 w-4 shrink-0" />
-                      <span>This form is locked until the Verification Form completes the approval sequence and receives final approval.</span>
-                    </div>
-                  ) : report.attendance ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs bg-muted/40 border border-border rounded-xl p-4 font-semibold">
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Meeting Date</span><span className="text-foreground font-bold">{new Date(report.attendance.date).toLocaleDateString()}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Location</span><span className="text-foreground font-bold">{report.attendance.location || "N/A"}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Field Executer</span><span className="text-foreground">{report.attendance.fieldExecuter || "N/A"}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Coordinator</span><span className="text-foreground">{report.attendance.coordinator || "N/A"}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Members Attended</span><span className="text-emerald-600 dark:text-emerald-400 font-bold">{report.attendance.membersAttended || 0}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Pastors Attended</span><span className="text-primary font-bold">{report.attendance.pastorsAttended || 0}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Total Attended</span><span className="text-foreground font-black text-sm">{(report.attendance.membersAttended || 0) + (report.attendance.pastorsAttended || 0)}</span></div>
-                      <div className="sm:col-span-2 lg:col-span-3"><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Remarks</span><p className="text-foreground whitespace-pre-wrap">{report.attendance.remarks || "None"}</p></div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic">No attendance record submitted yet.</p>
-                  )}
-                </div>
+                isAttendanceLocked ? (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2 font-medium">
+                    <Lock className="h-4 w-4 shrink-0" />
+                    <span>This form is locked until the Verification Form completes the approval sequence and receives final approval.</span>
+                  </div>
+                ) : report.attendance ? (
+                  <SubmittedDocumentView report={report} formType="ATTENDANCE" />
+                ) : (
+                  <p className="text-xs text-muted-foreground italic">No attendance record submitted yet.</p>
+                )
               )}
 
               {activeTab === 3 && (
-                <div className="space-y-4">
-                  <h4 className="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-2 border-b border-border pb-2">
-                    <ClipboardList className="h-4 w-4 text-primary" />
-                    After-Meeting Evaluation Data
-                  </h4>
-
-                  {isEvaluationLocked ? (
-                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2 font-medium">
-                      <Lock className="h-4 w-4 shrink-0" />
-                      <span>This form is locked until the Verification Form completes the approval sequence and receives final approval.</span>
-                    </div>
-                  ) : report.report ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-muted/40 border border-border rounded-xl p-4 font-semibold">
-                      <div className="sm:col-span-2"><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Overall Outcome</span><p className="text-foreground font-bold">{report.report.overallMeetingOutcome || "N/A"}</p></div>
-                      <div className="sm:col-span-2"><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Congregation Response</span><p className="text-foreground">{report.report.congregationResponse || "N/A"}</p></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Continue Fellowship?</span><span className="text-foreground font-bold">{report.report.continueFellowship ? "Yes" : "No"}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Following WCM Members</span><span className="text-primary font-bold">{report.report.followingWcmMembersCount || 0}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Local Church Influence</span><span className="text-foreground">{report.report.localChurchInfluence || "N/A"}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Network of Pastors</span><span className="text-foreground">{report.report.networkOfPastors || "N/A"}</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Strengths</span><p className="text-foreground whitespace-pre-wrap">{report.report.strengthsObserved || "None"}</p></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Challenges</span><p className="text-foreground whitespace-pre-wrap">{report.report.challengesObserved || "None"}</p></div>
-                      <div className="sm:col-span-2"><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Opportunity for WCM</span><p className="text-foreground whitespace-pre-wrap">{report.report.opportunityForWcm || "None"}</p></div>
-                      <div className="sm:col-span-2"><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Future Opportunities</span><p className="text-foreground">{report.report.futureOpportunities?.join(", ") || "None"}</p></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Coordinator</span><span className="text-foreground font-bold">{report.report.coordinatorName || "N/A"} ({report.report.designation || "N/A"})</span></div>
-                      <div><span className="text-muted-foreground uppercase block font-black text-[9px] tracking-wider mb-0.5">Signature</span><span className="font-mono text-primary font-bold">{report.report.signature || "N/A"}</span></div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground italic">No evaluation report submitted yet.</p>
-                  )}
-                </div>
+                isEvaluationLocked ? (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2 font-medium">
+                    <Lock className="h-4 w-4 shrink-0" />
+                    <span>This form is locked until the Verification Form completes the approval sequence and receives final approval.</span>
+                  </div>
+                ) : report.report ? (
+                  <SubmittedDocumentView report={report} formType="EVALUATION" />
+                ) : (
+                  <p className="text-xs text-muted-foreground italic">No evaluation report submitted yet.</p>
+                )
               )}
 
               {/* 4. Complete Activity Log & Audit History */}

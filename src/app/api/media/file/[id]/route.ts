@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireActiveSession } from "@/lib/auth-guards";
+import { buildRangeMediaResponse } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   props: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
+
     const { id } = await props.params;
     if (!id) {
       return NextResponse.json({ error: "Media ID is required" }, { status: 400 });
@@ -31,18 +36,10 @@ export async function GET(
       ? media.data
       : Buffer.from(media.data);
 
-    const rawFileName = (media.fileName || "file").replace(/[\r\n"]/g, "");
-    const asciiFallback = rawFileName.replace(/[^\x20-\x7E]/g, "_") || "file";
-    const encodedFileName = encodeURIComponent(rawFileName);
-
-    return new NextResponse(bytes, {
-      status: 200,
-      headers: {
-        "Content-Type": media.mimeType || "application/octet-stream",
-        "Content-Length": String(bytes.length),
-        "Content-Disposition": `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodedFileName}`,
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
+    return buildRangeMediaResponse(request, bytes, {
+      fileName: media.fileName,
+      mimeType: media.mimeType,
+      cacheControl: "private, max-age=31536000, immutable",
     });
   } catch (err) {
     console.error("GET /api/media/file/[id] error:", err);

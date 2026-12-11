@@ -1103,7 +1103,7 @@ function AdminDashboardContent() {
                           {r.meetingReferenceId || r.reportId}
                         </div>
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                          {r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}
+                          {r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}
                         </h4>
                         <div className="flex flex-wrap items-center gap-1 mt-1">
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
@@ -1186,7 +1186,7 @@ function AdminDashboardContent() {
                       <tr key={r.id} className="hover:bg-slate-100/60 dark:hover:bg-slate-800/60 transition-colors">
                         <td className="px-5 py-4">
                           <div className="font-mono text-xs font-black text-blue-600 dark:text-blue-400">{r.meetingReferenceId || r.reportId}</div>
-                          <div className="font-bold text-xs text-slate-900 dark:text-white mt-0.5">{r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}</div>
+                          <div className="font-bold text-xs text-slate-900 dark:text-white mt-0.5">{r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}</div>
                           <div className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold mt-0.5">{r.meetingDates || "N/A"} • {r.location || "N/A"}</div>
                         </td>
                         <td className="px-5 py-4">

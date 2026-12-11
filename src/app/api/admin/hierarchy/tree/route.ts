@@ -1,21 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
+    const sessionUser = authRes.user;
     const { role, state: userState, zone: userZone } = sessionUser;
 
     let stateFilter: any = { isActive: true };
@@ -29,8 +23,6 @@ export async function GET(request: Request) {
         isActive: true,
         name: { equals: userState || "", mode: "insensitive" },
       };
-    } else if (role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: Leader or Admin access required" }, { status: 403 });
     }
 
     const states = await prisma.state.findMany({

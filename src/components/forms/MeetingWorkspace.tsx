@@ -172,7 +172,7 @@ export function MeetingWorkspace({
 
         <div>
           <h1 className="text-lg font-bold text-foreground">
-            {data.title || `Outreach Meeting ${officialRef}`}
+            {data.verification?.churchMinistryName || data.title || parentMeeting?.organizerName || officialRef}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1.5">
             {scheduledDateIST && (
@@ -345,7 +345,7 @@ export function MeetingWorkspace({
       )}
 
       {/* Active Form Body */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-2xs">
+      <div>
         {activeStep === 1 && (
           <VerificationForm
             meetingReportId={data.id}
@@ -362,8 +362,18 @@ export function MeetingWorkspace({
                 : "",
               meetingDates: scheduledDateIST,
               meetingSession: parentMeeting?.meetingSession || "Morning",
-              travelMode: parentMeeting?.travelMode || "Car",
+              travelMode: parentMeeting?.travelMode || "",
               stayLocation: parentMeeting?.stayLocation || "",
+            }}
+            documentMeta={{
+              meetingReferenceId: officialRef,
+              churchMinistryName: data.verification?.churchMinistryName || "",
+              scheduledDate: scheduledDateIST,
+              coordinatorName: data.leader?.name || data.leader?.username || "",
+              state: data.geography?.state || parentMeeting?.state || "",
+              region: data.geography?.part || "",
+              zone: data.geography?.zone || "",
+              district: data.geography?.district || parentMeeting?.district || "",
             }}
             onSaved={() => fetchReport()}
             onSubmitted={() => fetchReport()}
@@ -387,6 +397,16 @@ export function MeetingWorkspace({
                 : "")
             }
             assignedCoordinatorName={data.leader?.name || data.leader?.username || ""}
+            documentMeta={{
+              meetingReferenceId: officialRef,
+              churchMinistryName: data.verification?.churchMinistryName || "",
+              scheduledDate: scheduledDateIST,
+              coordinatorName: data.leader?.name || data.leader?.username || "",
+              state: data.geography?.state || parentMeeting?.state || "",
+              region: data.geography?.part || "",
+              zone: data.geography?.zone || "",
+              district: data.geography?.district || parentMeeting?.district || "",
+            }}
             onSaved={() => fetchReport()}
             onSubmitted={() => fetchReport()}
           />
@@ -400,6 +420,16 @@ export function MeetingWorkspace({
             status={eStatus}
             initialData={data.report || data.afterMeetingReport}
             assignedCoordinatorName={data.leader?.name || data.leader?.username || ""}
+            documentMeta={{
+              meetingReferenceId: officialRef,
+              churchMinistryName: data.verification?.churchMinistryName || "",
+              scheduledDate: scheduledDateIST,
+              coordinatorName: data.leader?.name || data.leader?.username || "",
+              state: data.geography?.state || parentMeeting?.state || "",
+              region: data.geography?.part || "",
+              zone: data.geography?.zone || "",
+              district: data.geography?.district || parentMeeting?.district || "",
+            }}
             onSaved={() => fetchReport()}
             onSubmitted={() => fetchReport()}
           />

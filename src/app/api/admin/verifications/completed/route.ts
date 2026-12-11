@@ -1,30 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { normalizePhoneNumber } from "@/lib/omnidimension";
 import { resolveAuthoritativeGeography } from "@/lib/geographic";
-import { buildZonePartMap, resolveAuthoritativeCoordinator } from "@/lib/meeting-workflow";
+import { buildZonePartMap, resolveAuthoritativeCoordinator, resolveMeetingDisplayTitle } from "@/lib/meeting-workflow";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role } = session.user as any;
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Forbidden: Only administrators can access Completed Verifications." },
-        { status: 403 }
-      );
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search")?.toLowerCase().trim() || "";
@@ -133,7 +119,14 @@ export async function GET(request: Request) {
         meetingReferenceId: sheet.meetingReport?.meetingAssignment?.referenceId || null,
         meetingReportId: sheet.meetingReportId,
         reportId: sheet.meetingReport.reportId,
-        reportTitle: sheet.meetingReport.title,
+        reportTitle: resolveMeetingDisplayTitle({
+          churchMinistryName: sheet.churchMinistryName,
+          convenerName: sheet.convenerName,
+          organizerName: sheet.meetingReport?.meetingAssignment?.organizerName,
+          title: sheet.meetingReport?.title,
+          referenceId: sheet.meetingReport?.meetingAssignment?.referenceId,
+          reportId: sheet.meetingReport?.reportId,
+        }),
         status: sheet.status,
         coordinatorName: coordinator.name,
         convenerName: sheet.convenerName,

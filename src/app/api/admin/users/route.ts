@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import { validateHierarchyScope, getActiveZonalLeader, getActiveStateLeader, logOrganizationAction } from "@/lib/hierarchy";
@@ -34,20 +33,10 @@ const createUserSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
+    if (!authRes.ok) return authRes.response;
 
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    const { role: sessionRole, state: userState, zone: userZone, id: sessionUserId } = sessionUser;
-
-    if (sessionRole !== "ADMIN" && sessionRole !== "STATE_LEADER" && sessionRole !== "ZONE_LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const { role: sessionRole, state: userState, zone: userZone, id: sessionUserId } = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search")?.trim() || "";
@@ -195,18 +184,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const sessionUser = session.user as any;
-    if (sessionUser.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden: Admin access required" }, { status: 403 });
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const body = await request.json();
     const validated = createUserSchema.parse(body);
@@ -522,7 +502,7 @@ export async function POST(request: Request) {
       });
 
       return newUser;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     // Remove passwordHash before returning to client
     const { passwordHash: _ph, ...safeResponse } = createdUser;

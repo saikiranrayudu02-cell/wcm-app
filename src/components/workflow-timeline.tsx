@@ -67,8 +67,15 @@ export function WorkflowTimeline({
     return false;
   });
 
-  // Find specific audit log events for THIS form only
-  const submitLog = formLogs.find((l: any) => {
+  const findLast = <T,>(arr: T[], pred: (item: T) => boolean): T | undefined => {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (pred(arr[i])) return arr[i];
+    }
+    return undefined;
+  };
+
+  // Find specific audit log events for THIS form only (latest occurrence for resubmission accuracy)
+  const submitLog = findLast(formLogs, (l: any) => {
     const act = (l.action || "").toUpperCase();
     return (
       act === `${formKey}_SUBMITTED` ||
@@ -76,7 +83,7 @@ export function WorkflowTimeline({
     );
   });
 
-  const forwardStateLog = formLogs.find((l: any) => {
+  const forwardStateLog = findLast(formLogs, (l: any) => {
     const act = (l.action || "").toUpperCase();
     return (
       act === `${formKey}_FORWARDED_TO_STATE` ||
@@ -84,7 +91,7 @@ export function WorkflowTimeline({
     );
   });
 
-  const forwardAdminLog = formLogs.find((l: any) => {
+  const forwardAdminLog = findLast(formLogs, (l: any) => {
     const act = (l.action || "").toUpperCase();
     return (
       act === `${formKey}_FORWARDED_TO_ADMIN` ||
@@ -92,7 +99,7 @@ export function WorkflowTimeline({
     );
   });
 
-  const completeLog = formLogs.find((l: any) => {
+  const completeLog = findLast(formLogs, (l: any) => {
     const act = (l.action || "").toUpperCase();
     return (
       act === `${formKey}_COMPLETED` ||
@@ -100,7 +107,7 @@ export function WorkflowTimeline({
     );
   });
 
-  const rejectLog = formLogs.find((l: any) => {
+  const rejectLog = findLast(formLogs, (l: any) => {
     const act = (l.action || "").toUpperCase();
     return (
       act === `${formKey}_REJECTED` ||

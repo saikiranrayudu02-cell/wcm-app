@@ -195,6 +195,7 @@ export async function GET(request: Request) {
       .filter((b: any) => {
         if (dateStr && b.meetingDateStr !== dateStr) return false;
         if (monthStr && !b.meetingDateStr.startsWith(monthStr)) return false;
+        if (sessionFilter !== "ALL" && b.meetingSession !== sessionFilter) return false;
         if (status !== "ALL" && b.status !== status) return false;
         if (search) {
           const hay = `${b.clientName} ${b.meetingCity} ${b.referenceId}`.toLowerCase();
@@ -326,7 +327,7 @@ export async function POST(request: Request) {
       });
 
       return { booking: newBooking };
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     if (txResult.conflict) {
       return NextResponse.json(

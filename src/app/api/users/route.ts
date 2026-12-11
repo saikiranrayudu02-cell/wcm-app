@@ -181,7 +181,7 @@ export async function POST(request: Request) {
       });
 
       return u;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     // Remove passwordHash before returning to client
     const { passwordHash: _ph, ...safeUser } = user;

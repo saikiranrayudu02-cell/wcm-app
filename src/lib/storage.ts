@@ -147,3 +147,128 @@ export async function deleteFromStorage(storagePath: string): Promise<boolean> {
     return false;
   }
 }
+
+export function resolveMediaMimeType(
+  mimeType: string | null | undefined,
+  fileName: string | null | undefined
+): string {
+  const clean = (mimeType || "").trim().toLowerCase();
+  if (clean && clean !== "application/octet-stream") {
+    return clean;
+  }
+  const ext = (fileName || "").split(".").pop()?.toLowerCase() || "";
+  switch (ext) {
+    case "mp4":
+    case "m4v":
+      return "video/mp4";
+    case "mov":
+      return "video/quicktime";
+    case "webm":
+      return "video/webm";
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "png":
+      return "image/png";
+    case "webp":
+      return "image/webp";
+    case "pdf":
+      return "application/pdf";
+    case "doc":
+      return "application/msword";
+    case "docx":
+      return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    case "txt":
+      return "text/plain";
+    default:
+      return "application/octet-stream";
+  }
+}
+
+export function buildRangeMediaResponse(
+  request: Request,
+  bytes: Buffer,
+  options: {
+    fileName?: string | null;
+    mimeType?: string | null;
+    download?: boolean;
+    cacheControl?: string;
+  }
+): Response {
+  const rawFileName = (options.fileName || "file").replace(/[\r\n"]/g, "");
+  const asciiFallback = rawFileName.replace(/[^\x20-\x7E]/g, "_") || "file";
+  const encodedFileName = encodeURIComponent(rawFileName);
+  const contentType = resolveMediaMimeType(options.mimeType, options.fileName);
+  const disposition = `${options.download ? "attachment" : "inline"}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFileName}`;
+  const cacheControl = options.cacheControl || "private, max-age=31536000, immutable";
+  const total = bytes.length;
+
+  const baseHeaders: Record<string, string> = {
+    "Content-Type": contentType,
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": disposition,
+    "Cache-Control": cacheControl,
+  };
+
+  const rangeHeader = request.headers.get("range");
+  if (rangeHeader && total > 0) {
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+    if (!match) {
+      return new Response(null, {
+        status: 416,
+        headers: { ...baseHeaders, "Content-Range": `bytes */${total}` },
+      });
+    }
+
+    const startStr = match[1];
+    const endStr = match[2];
+    let start: number;
+    let end: number;
+
+    if (startStr === "" && endStr !== "") {
+      const suffixLen = parseInt(endStr, 10);
+      if (!Number.isFinite(suffixLen) || suffixLen <= 0) {
+        return new Response(null, {
+          status: 416,
+          headers: { ...baseHeaders, "Content-Range": `bytes */${total}` },
+        });
+      }
+      start = Math.max(0, total - suffixLen);
+      end = total - 1;
+    } else if (startStr !== "") {
+      start = parseInt(startStr, 10);
+      end = endStr !== "" ? parseInt(endStr, 10) : total - 1;
+    } else {
+      return new Response(null, {
+        status: 416,
+        headers: { ...baseHeaders, "Content-Range": `bytes */${total}` },
+      });
+    }
+
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
+      return new Response(null, {
+        status: 416,
+        headers: { ...baseHeaders, "Content-Range": `bytes */${total}` },
+      });
+    }
+
+    end = Math.min(end, total - 1);
+    const chunk = bytes.subarray(start, end + 1);
+    return new Response(new Uint8Array(chunk), {
+      status: 206,
+      headers: {
+        ...baseHeaders,
+        "Content-Range": `bytes ${start}-${end}/${total}`,
+        "Content-Length": String(chunk.length),
+      },
+    });
+  }
+
+  return new Response(new Uint8Array(bytes), {
+    status: 200,
+    headers: {
+      ...baseHeaders,
+      "Content-Length": String(total),
+    },
+  });
+}

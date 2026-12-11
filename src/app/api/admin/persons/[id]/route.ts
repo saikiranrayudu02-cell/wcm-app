@@ -126,7 +126,7 @@ export async function GET(
       return {
         meetingId: meeting?.id || sheet.meetingReportId,
         reportId: meeting?.reportId || "N/A",
-        title: meeting?.title || sheet.churchMinistryName || "Outreach Meeting",
+        title: (sheet.churchMinistryName || "").trim() || sheet.convenerName || meeting?.title || "Meeting",
         meetingStatus: meeting?.status || "DRAFT",
         bookingStatus,
         convenerName: sheet.convenerName,
@@ -188,21 +188,49 @@ export async function PATCH(
     if (!authRes.ok) return authRes.response;
 
     const { id } = await props.params;
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
     const { name, phoneNumber, notes } = body;
+
+    if (name !== undefined && (typeof name !== "string" || !name.trim())) {
+      return NextResponse.json({ error: "name must be a non-empty string" }, { status: 400 });
+    }
+    if (phoneNumber !== undefined && phoneNumber !== null && typeof phoneNumber !== "string") {
+      return NextResponse.json({ error: "phoneNumber must be a string or null" }, { status: 400 });
+    }
+    if (notes !== undefined && notes !== null && typeof notes !== "string") {
+      return NextResponse.json({ error: "notes must be a string or null" }, { status: 400 });
+    }
 
     const db = prisma as any;
     const updated = await db.meetingPerson.update({
       where: { id },
       data: {
-        name: name !== undefined ? name.trim() : undefined,
-        phoneNumber: phoneNumber !== undefined ? phoneNumber.trim() || null : undefined,
-        notes: notes !== undefined ? notes.trim() || null : undefined,
+        name: typeof name === "string" ? name.trim() : undefined,
+        phoneNumber:
+          phoneNumber !== undefined
+            ? typeof phoneNumber === "string"
+              ? phoneNumber.trim() || null
+              : null
+            : undefined,
+        notes:
+          notes !== undefined
+            ? typeof notes === "string"
+              ? notes.trim() || null
+              : null
+            : undefined,
       },
     });
 
     return NextResponse.json({ person: updated, message: "Person updated successfully" });
   } catch (error: any) {
+    if (error?.code === "P2025") {
+      return NextResponse.json({ error: "Person not found" }, { status: 404 });
+    }
     console.error("PATCH /api/admin/persons/[id] error:", error);
     return NextResponse.json({ error: error.message || "Failed to update person" }, { status: 500 });
   }

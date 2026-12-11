@@ -12,7 +12,8 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get("search") || "").trim();
-    const limit = Math.min(Number(searchParams.get("limit") || 20), 50);
+    const parsedLimit = Number.parseInt(searchParams.get("limit") || "20", 10);
+    const limit = Math.max(1, Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 20, 50));
 
     const db = prisma as any;
     const where: any = {};

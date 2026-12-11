@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { listOmnidimCallLogs, resolveRecordingUrl } from "@/lib/omnidimension";
 
 export const dynamic = "force-dynamic";
@@ -18,21 +17,8 @@ function getLogRequestId(log: any): string | null {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role } = session.user as any;
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Forbidden: Only administrators can sync call data." },
-        { status: 403 }
-      );
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
     const body = await request.json().catch(() => ({}));
     const { callAttemptId } = body;

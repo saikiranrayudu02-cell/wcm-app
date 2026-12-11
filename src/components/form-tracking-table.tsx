@@ -172,7 +172,7 @@ export function FormTrackingTable({
                       {r.meetingReferenceId || r.reportId}
                     </span>
                     <h4 className="text-sm font-bold text-foreground mt-0.5">
-                      {r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}
+                      {r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}
                     </h4>
                     <span className="text-[10px] text-foreground/50 font-semibold block">
                       Coordinator: {r.coordinatorName || r.leader?.name || r.leader?.username || "Leader"}
@@ -254,7 +254,7 @@ export function FormTrackingTable({
                   >
                     <td className="px-5 py-4">
                       <div className="font-mono text-xs font-black text-primary">{r.meetingReferenceId || r.reportId}</div>
-                      <div className="text-xs font-bold text-foreground mt-0.5">{r.title || `Outreach Meeting ${r.meetingReferenceId || r.reportId}`}</div>
+                      <div className="text-xs font-bold text-foreground mt-0.5">{r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}</div>
                     </td>
                     <td className="px-5 py-4">
                       <div className="text-xs font-bold text-foreground">{r.meetingDates || "N/A"}</div>

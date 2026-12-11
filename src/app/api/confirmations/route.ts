@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -15,15 +14,11 @@ const createConfirmationSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
+    const authRes = await requireActiveSession();
+    if (!authRes.ok) return authRes.response;
 
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const role = (session.user as any).role;
+    const session = { user: authRes.user };
+    const role = authRes.user.role;
 
     if (role === "ADMIN") {
       const confirmations = await prisma.meetingConfirmation.findMany({
@@ -104,18 +99,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const role = (session.user as any).role;
-    if (role !== "COORDINATOR" && role !== "LEADER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const authRes = await requireActiveSession(["COORDINATOR"]);
+    if (!authRes.ok) return authRes.response;
+    const session = { user: authRes.user };
 
     const body = await request.json();
     const validatedData = createConfirmationSchema.parse(body);

@@ -59,9 +59,14 @@ export async function PATCH(
 
     if (updateFields.meetingDateStr) {
       const parsedIST = parseAuthoritativeDateIST(updateFields.meetingDateStr);
-      if (parsedIST) {
-        updateFields.meetingDate = parsedIST.date;
+      if (!parsedIST) {
+        return NextResponse.json(
+          { error: "Invalid meetingDateStr format. Expected YYYY-MM-DD." },
+          { status: 400 }
+        );
       }
+      updateFields.meetingDateStr = parsedIST.dateStr;
+      updateFields.meetingDate = parsedIST.date;
     }
 
     const existingBooking = await prisma.meetingBooking.findUnique({
@@ -220,7 +225,7 @@ export async function PATCH(
         });
 
         return { booking: reassigned, meeting: createdMeeting };
-      });
+      }, { maxWait: 10000, timeout: 30000 });
 
       if (assignTx.validationError) {
         return NextResponse.json({ error: assignTx.validationError }, { status: 400 });
@@ -315,7 +320,7 @@ export async function PATCH(
         });
 
         return { booking: confirmedBooking };
-      });
+      }, { maxWait: 10000, timeout: 30000 });
 
       if ((result as any).conflict) {
         const c = (result as any).conflict;
@@ -357,7 +362,7 @@ export async function PATCH(
         });
 
         return updated;
-      });
+      }, { maxWait: 10000, timeout: 30000 });
 
       return NextResponse.json({
         message: `Meeting for ${cancelledBooking.clientName} has been cancelled. Associated Hold list clients can now be confirmed.`,
@@ -397,7 +402,7 @@ export async function PATCH(
         });
 
         return updated;
-      });
+      }, { maxWait: 10000, timeout: 30000 });
 
       return NextResponse.json({
         message: `Booking for ${holdBooking.clientName} is now ON HOLD.`,
@@ -440,7 +445,7 @@ export async function PATCH(
       }
 
       return updatedRecord;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       message: "Booking updated successfully",
@@ -448,7 +453,7 @@ export async function PATCH(
     });
   } catch (error: any) {
     console.error("PATCH /api/admin/bookings/[id] error:", error);
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: error.message || "Failed to update booking" }, { status: 500 });
   }
 }
 

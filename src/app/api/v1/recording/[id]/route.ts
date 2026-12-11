@@ -23,7 +23,7 @@ export async function GET(
     const { searchParams } = new URL(request.url);
     const token = searchParams.get("token") || "";
 
-    const targetUrl = `https://omnidim.io/api/v1/recording/${id}${token ? `?token=${token}` : ""}`;
+    const targetUrl = `https://omnidim.io/api/v1/recording/${id}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 
     const headers: Record<string, string> = {};
     if (process.env.OMNIDIM_API_KEY) {

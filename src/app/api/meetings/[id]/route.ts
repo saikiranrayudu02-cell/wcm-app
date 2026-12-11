@@ -38,9 +38,18 @@ export async function GET(
         },
         meetingReport: {
           include: {
-            verificationSheet: true,
+            verificationSheet: {
+              include: {
+                media: true,
+                arrangedByPerson: true,
+              },
+            },
             attendanceRecord: true,
-            afterMeetingReport: true,
+            afterMeetingReport: {
+              include: {
+                media: true,
+              },
+            },
             reviewerComments: {
               include: {
                 reviewer: { select: { id: true, name: true, username: true, role: true } },

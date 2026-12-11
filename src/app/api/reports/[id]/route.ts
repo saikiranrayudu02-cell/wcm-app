@@ -9,6 +9,7 @@ import {
   normalizeEvaluationMediaPayload,
   normalizeVerificationMediaPayload,
   resolveAuthoritativeCoordinator,
+  resolveMeetingDisplayTitle,
   resolveMeetingReport,
   saveAttendanceForm,
   saveEvaluationForm,
@@ -86,7 +87,14 @@ export async function GET(
       areaLabel: geography.areaLabel,
       meetingAssignment: report.meetingAssignment || null,
       attachments: report.meetingAssignment?.attachments || [],
-      title: report.title || `Outreach Meeting ${identity.meetingReferenceId || report.reportId}`,
+      title: resolveMeetingDisplayTitle({
+        churchMinistryName: report.verificationSheet?.churchMinistryName,
+        convenerName: report.verificationSheet?.convenerName,
+        organizerName: report.meetingAssignment?.organizerName,
+        title: report.title,
+        referenceId: identity.meetingReferenceId,
+        reportId: report.reportId,
+      }),
       status: report.status,
       version: report.version,
       submittedAt: report.submittedAt,
@@ -127,7 +135,19 @@ export async function PUT(
       return NextResponse.json({ error: "Report not found" }, { status: 404 });
     }
 
-    const body = await request.json();
+    if (report.leaderId !== user.id) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only update your own assigned report." },
+        { status: 403 }
+      );
+    }
+
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
     const { title, verification: vData, attendance: aData, report: rData } = body;
 
     if (title && typeof title === "string" && title.trim()) {

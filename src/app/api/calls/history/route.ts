@@ -1,32 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { requireActiveSession } from "@/lib/auth-guards";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session || !session.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const { role } = session.user as any;
-    if (role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Forbidden: Only administrators can view call history." },
-        { status: 403 }
-      );
-    }
+    const authRes = await requireActiveSession(["ADMIN"]);
+    if (!authRes.ok) return authRes.response;
 
     const { searchParams } = new URL(request.url);
     const verificationSheetId = searchParams.get("verificationSheetId");
     const callAttemptId = searchParams.get("callAttemptId");
-    const limit = Math.min(Number(searchParams.get("limit") || 50), 100);
+    const parsedLimit = Number.parseInt(searchParams.get("limit") || "50", 10);
+    const limit = Math.max(1, Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 50, 100));
 
     const where: any = {};
     if (verificationSheetId) {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { resolveAuthoritativeGeography } from "@/lib/geographic";
+import { buildZonePartMap, resolveMeetingDisplayTitle } from "@/lib/meeting-workflow";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 
@@ -34,25 +36,18 @@ export async function GET() {
         email: true,
         phoneNumber: true,
         role: true,
+        isActive: true,
         state: true,
         zone: true,
         district: true,
         part: true,
-        districtRef: { select: { name: true } },
+        stateId: true,
+        zoneId: true,
+        districtId: true,
+        districtRef: { select: { id: true, name: true, zone: { select: { id: true, name: true } } } },
         image: true,
         createdAt: true,
         updatedAt: true,
-        meetingReports: {
-          select: {
-            id: true,
-            reportId: true,
-            status: true,
-            submittedAt: true,
-            createdAt: true,
-          },
-          orderBy: { createdAt: "desc" },
-          take: 5,
-        },
         _count: {
           select: {
             meetingReports: true,
@@ -66,6 +61,121 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
+
+    const zonePartMap = await buildZonePartMap();
+    const geography = resolveAuthoritativeGeography({
+      leader: {
+        state: user.state,
+        zone: user.zone,
+        part: user.part,
+        stateId: user.stateId,
+        zoneId: user.zoneId,
+        districtRel: user.districtRef
+          ? {
+              id: user.districtRef.id,
+              name: user.districtRef.name,
+              zone: user.districtRef.zone,
+            }
+          : null,
+      },
+      meeting: {
+        state: user.state,
+        district: user.district || user.districtRef?.name || null,
+      },
+      zonePartMap,
+    });
+
+    // Authoritative distinct Meeting counts scoped to the user's role & territory
+    let meetingWhere: any = { status: { not: "CANCELLED" } };
+    if (user.role === "COORDINATOR") {
+      meetingWhere = {
+        status: { not: "CANCELLED" },
+        OR: [
+          { currentAssigneeId: userId },
+          { originalLeaderId: userId },
+          { meetingReport: { leaderId: userId } },
+        ],
+      };
+    } else if (user.role === "ZONE_LEADER") {
+      meetingWhere = {
+        status: { not: "CANCELLED" },
+        OR: [
+          { currentAssigneeId: userId },
+          { originalLeaderId: userId },
+          ...(user.zoneId
+            ? [{ currentAssignee: { zoneId: user.zoneId } }]
+            : user.zone
+            ? [{ currentAssignee: { zone: user.zone } }]
+            : []),
+        ],
+      };
+    } else if (user.role === "STATE_LEADER") {
+      meetingWhere = {
+        status: { not: "CANCELLED" },
+        OR: [
+          { currentAssigneeId: userId },
+          { originalLeaderId: userId },
+          ...(user.state ? [{ state: user.state }] : []),
+        ],
+      };
+    }
+
+    const authorizedMeetings: any[] = await (prisma as any).meeting.findMany({
+      where: meetingWhere,
+      select: {
+        id: true,
+        referenceId: true,
+        meetingDate: true,
+        organizerName: true,
+        status: true,
+        createdAt: true,
+        meetingReport: {
+          select: {
+            id: true,
+            reportId: true,
+            title: true,
+            status: true,
+            submittedAt: true,
+            createdAt: true,
+            verificationSheet: {
+              select: {
+                churchMinistryName: true,
+                convenerName: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { meetingDate: "desc" },
+    });
+
+    const assignedMeetings = authorizedMeetings.length;
+    const completedMeetings = authorizedMeetings.filter(
+      (m) => m.status === "COMPLETED" || m.meetingReport?.status === "APPROVED"
+    ).length;
+    const pendingMeetings = Math.max(0, assignedMeetings - completedMeetings);
+    const completionRate =
+      assignedMeetings > 0 ? Math.round((completedMeetings / assignedMeetings) * 100) : 0;
+
+    const recentReports = authorizedMeetings.slice(0, 8).map((m) => ({
+      id: m.meetingReport?.id || m.id,
+      reportId: m.meetingReport?.reportId || m.referenceId,
+      meetingId: m.id,
+      meetingReferenceId: m.referenceId,
+      title: resolveMeetingDisplayTitle({
+        churchMinistryName: m.meetingReport?.verificationSheet?.churchMinistryName,
+        convenerName: m.meetingReport?.verificationSheet?.convenerName,
+        organizerName: m.organizerName,
+        title: m.meetingReport?.title,
+        referenceId: m.referenceId,
+        reportId: m.meetingReport?.reportId,
+      }),
+      churchMinistryName: m.meetingReport?.verificationSheet?.churchMinistryName || null,
+      status: m.meetingReport?.status || m.status,
+      meetingDate: m.meetingDate,
+      submittedAt: m.meetingReport?.submittedAt || null,
+      createdAt: m.meetingReport?.createdAt || m.createdAt,
+    }));
 
     // Backward-compatible lookup for address & blood_group before migration is applied
     let extendedProfile: { address?: string | null; blood_group?: string | null } = {};
@@ -89,10 +199,13 @@ export async function GET() {
         address: extendedProfile.address ?? null,
         bloodGroup: extendedProfile.blood_group ?? null,
         role: user.role,
-        state: user.state,
-        zone: user.zone,
-        district: user.district || user.districtRef?.name || null,
-        part: user.part,
+        isActive: Boolean(user.isActive),
+        state: geography.state,
+        zone: geography.zone,
+        district: geography.district,
+        part: geography.part,
+        areaLabel: geography.areaLabel,
+        geography,
         image: user.image,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
@@ -101,7 +214,13 @@ export async function GET() {
         totalReports: user._count?.meetingReports ?? 0,
         totalConfirmations: user._count?.meetingConfirmations ?? 0,
         unreadNotifications: user._count?.receivedNotifications ?? 0,
-        recentReports: user.meetingReports ?? [],
+        contribution: {
+          assignedMeetings,
+          completedMeetings,
+          pendingMeetings,
+          completionRate,
+        },
+        recentReports,
       },
     });
   } catch (err: any) {
@@ -241,7 +360,7 @@ export async function PUT(request: Request) {
       }
 
       return u;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       message: "Profile details updated successfully",

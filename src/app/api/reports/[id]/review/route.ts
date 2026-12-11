@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { syncBookingForVerification } from "@/lib/booking-sync";
+import { resolveMeetingReport } from "@/lib/meeting-workflow";
 
 export async function POST(
   request: Request,
@@ -12,17 +13,29 @@ export async function POST(
     if (!authRes.ok) return authRes.response;
     const sessionUser = authRes.user;
 
-    const { id: reportId } = await props.params;
-    const body = await request.json();
+    const { id: rawReportId } = await props.params;
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
     const { formType = "VERIFICATION", action, comment } = body;
 
-    const normalizedFormType = (formType as string).toUpperCase();
+    if (typeof formType !== "string" || typeof action !== "string") {
+      return NextResponse.json({ error: "formType and action must be strings" }, { status: 400 });
+    }
+    if (comment !== undefined && comment !== null && typeof comment !== "string") {
+      return NextResponse.json({ error: "comment must be a string" }, { status: 400 });
+    }
+
+    const normalizedFormType = formType.toUpperCase();
     if (!["VERIFICATION", "ATTENDANCE", "EVALUATION", "AFTER_MEETING"].includes(normalizedFormType)) {
       return NextResponse.json({ error: "Invalid formType. Must be VERIFICATION, ATTENDANCE, or EVALUATION" }, { status: 400 });
     }
     const targetFormKey = normalizedFormType === "AFTER_MEETING" ? "EVALUATION" : normalizedFormType;
 
-    const normalizedAction = (action as string)?.toUpperCase();
+    const normalizedAction = action.toUpperCase();
     if (!normalizedAction || !["APPROVE", "FORWARD", "REJECT", "REQUEST_CHANGES"].includes(normalizedAction)) {
       return NextResponse.json({ error: "Invalid action. Must be FORWARD, APPROVE, or REJECT" }, { status: 400 });
     }
@@ -31,20 +44,12 @@ export async function POST(
       return NextResponse.json({ error: "Reviewer comment is required for rejection." }, { status: 400 });
     }
 
-    const report = await prisma.meetingReport.findUnique({
-      where: { id: reportId },
-      include: {
-        leader: true,
-        verificationSheet: true,
-        attendanceRecord: true,
-        afterMeetingReport: true,
-        meetingAssignment: true,
-      },
-    });
+    const report = await resolveMeetingReport(rawReportId);
 
     if (!report) {
       return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
     }
+    const reportId = report.id;
 
     const { role } = sessionUser;
 
@@ -79,9 +84,10 @@ export async function POST(
 
     if (role === "ZONE_LEADER") {
       const isSameZone = Boolean(
-        (sessionUser.zoneId && report.leader.zoneId === sessionUser.zoneId) ||
+        report.leader?.parentZonalLeaderId === sessionUser.id ||
+          (sessionUser.zoneId && report.leader?.zoneId === sessionUser.zoneId) ||
           (sessionUser.zone &&
-            (report.leader.zone === sessionUser.zone ||
+            (report.leader?.zone === sessionUser.zone ||
               report.verificationSheet?.zone === sessionUser.zone))
       );
       if (!isSameZone) {
@@ -166,7 +172,7 @@ export async function POST(
         }
         if (nextFormStatus === "COMPLETED" && report.verificationSheet) {
           await syncBookingForVerification(tx, {
-            verificationSheet: report.verificationSheet,
+            verificationSheet: { ...report.verificationSheet, status: "COMPLETED" },
             meetingReport: { id: report.id, reportId: report.reportId },
             parentMeeting: report.meetingAssignment,
             actorId: sessionUser.id,
@@ -234,11 +240,21 @@ export async function POST(
         aAfter?.status === "COMPLETED" &&
         eAfter?.status === "COMPLETED";
 
+      const nextReportStatus = allThreeApproved
+        ? "APPROVED"
+        : nextFormStatus === "REJECTED"
+        ? "REJECTED"
+        : nextFormStatus === "FORWARDED_TO_STATE"
+        ? "STATE_LEADER_REVIEW"
+        : nextFormStatus === "FORWARDED_TO_ADMIN"
+        ? "ADMIN_REVIEW"
+        : undefined;
+
       await tx.meetingReport.update({
         where: { id: reportId },
         data: {
-          version: report.version + 1,
-          ...(allThreeApproved ? { status: "APPROVED" } : {}),
+          version: { increment: 1 },
+          ...(nextReportStatus ? { status: nextReportStatus } : {}),
         },
       });
 
@@ -282,8 +298,25 @@ export async function POST(
 
       // Forwarding notifications
       if (nextFormStatus === "FORWARDED_TO_STATE") {
+        const targetState =
+          report.meetingAssignment?.state ||
+          report.verificationSheet?.state ||
+          report.leader?.state ||
+          null;
+        const targetStateId = report.leader?.stateId || null;
         const stateLeaders = await tx.user.findMany({
-          where: { role: "STATE_LEADER", state: report.leader.state, isActive: true },
+          where: {
+            role: "STATE_LEADER",
+            isActive: true,
+            ...(targetStateId || targetState
+              ? {
+                  OR: [
+                    ...(targetStateId ? [{ stateId: targetStateId }] : []),
+                    ...(targetState ? [{ state: { equals: targetState, mode: "insensitive" as const } }] : []),
+                  ],
+                }
+              : { id: "__none__" }),
+          },
         });
         for (const sl of stateLeaders) {
           await tx.notification.create({

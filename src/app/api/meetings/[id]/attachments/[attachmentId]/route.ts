@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { buildRangeMediaResponse } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -68,18 +69,12 @@ export async function GET(
     const bytes = Buffer.isBuffer(stored.data) ? stored.data : Buffer.from(stored.data);
     const { searchParams } = new URL(request.url);
     const download = searchParams.get("download") === "1";
-    const rawName = (attachment.fileName || "document").replace(/[\r\n"]/g, "");
-    const asciiFallback = rawName.replace(/[^\x20-\x7E]/g, "_") || "document";
-    const encodedName = encodeURIComponent(rawName);
 
-    return new NextResponse(bytes, {
-      status: 200,
-      headers: {
-        "Content-Type": stored.mimeType || attachment.mimeType || "application/octet-stream",
-        "Content-Length": String(bytes.length),
-        "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`,
-        "Cache-Control": "private, max-age=3600",
-      },
+    return buildRangeMediaResponse(request, bytes, {
+      fileName: attachment.fileName,
+      mimeType: stored.mimeType || attachment.mimeType,
+      download,
+      cacheControl: "private, max-age=3600",
     });
   } catch (err) {
     console.error("GET /api/meetings/[id]/attachments/[attachmentId] error:", err);

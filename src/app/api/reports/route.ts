@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { isVerificationFinallyApproved } from "@/lib/form-schemas";
 import { resolveAuthoritativeGeography } from "@/lib/geographic";
-import { buildCanonicalIdentity, buildZonePartMap, resolveAuthoritativeCoordinator } from "@/lib/meeting-workflow";
+import { buildCanonicalIdentity, buildZonePartMap, resolveAuthoritativeCoordinator, resolveMeetingDisplayTitle } from "@/lib/meeting-workflow";
 
 export const dynamic = "force-dynamic";
 
@@ -258,7 +258,14 @@ export async function GET(request: Request) {
         identity,
         meetingAssignment: r.meetingAssignment || null,
         attachments: r.meetingAssignment?.attachments || [],
-        title: r.title || `Outreach Meeting ${identity.meetingReferenceId || r.reportId}`,
+        title: resolveMeetingDisplayTitle({
+          churchMinistryName: sheet?.churchMinistryName,
+          convenerName: sheet?.convenerName,
+          organizerName: r.meetingAssignment?.organizerName,
+          title: r.title,
+          referenceId: identity.meetingReferenceId,
+          reportId: r.reportId,
+        }),
         submissionDate: r.submittedAt || r.createdAt,
         coordinatorName: coordinator.name,
         convenerName: sheet?.convenerName || r.meetingAssignment?.organizerName || null,

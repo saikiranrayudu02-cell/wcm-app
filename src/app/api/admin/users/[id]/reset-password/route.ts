@@ -65,7 +65,7 @@ export async function POST(
           remarks: `Admin ${sessionUser.name || sessionUser.username} securely reset password for user '${targetUser.username}'`,
         },
       });
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       message: `Password for ${targetUser.username} reset successfully`,
