@@ -123,7 +123,7 @@ export function CalendarDayCell({
         <div className="flex flex-col items-start gap-0.5 w-full min-w-0">
           <CompactTravelIcon mode={primaryBooking.travelMode} />
 
-          <span className="w-full min-w-0 text-xs font-bold text-slate-900 dark:text-white leading-tight whitespace-normal [overflow-wrap:anywhere] max-md:text-[14px] max-md:font-extrabold max-md:leading-[15px] max-md:tracking-tight">
+          <span className="w-full min-w-0 text-[13px] md:text-[14px] font-extrabold leading-[15px] tracking-tight text-slate-900 dark:text-white whitespace-normal [overflow-wrap:anywhere]">
             {village}
           </span>
 

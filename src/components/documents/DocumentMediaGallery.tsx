@@ -289,7 +289,7 @@ export function DocumentMediaGallery({
                 }
                 cameraInputRef.current?.click();
               }}
-              className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#101F33] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer sm:hidden"
+              className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-[#101F33] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Camera className="h-3.5 w-3.5 text-[#173B70] dark:text-[#B99A60]" />
               <span>Camera</span>

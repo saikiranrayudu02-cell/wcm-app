@@ -13,9 +13,9 @@ export function DashboardOverview({ children, counts, coordinator = false }: {
     : [{ label: "People", Icon: Users }, { label: "Reports", Icon: Files }, { label: "Messages", Icon: Mail }];
 
   return (
-    <div className="dashboard-overview md:contents">
-      <div className="dashboard-banner md:contents">
-        <svg className="md:hidden" viewBox="0 0 360 156" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <div className="dashboard-overview">
+      <div className="dashboard-banner">
+        <svg viewBox="0 0 360 156" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
           <circle cx="301" cy="54" r="44" fill="#ffe8ab" />
           <circle cx="301" cy="54" r="55" fill="none" stroke="#fff" strokeOpacity=".3" />
           <path fill="#5f9ed5" d="M0 94 Q65 56 151 96 T360 44 V156 H0Z" />
@@ -24,7 +24,7 @@ export function DashboardOverview({ children, counts, coordinator = false }: {
         </svg>
         {children}
       </div>
-      <dl className="dashboard-counts md:hidden">
+      <dl className="dashboard-counts">
         {metrics.map(({ label, Icon }, index) => (
           <div key={label}>
             <dt><Icon size={19} aria-hidden="true" />{label}</dt>

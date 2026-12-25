@@ -157,7 +157,7 @@ export function AppSegmentedTabs<T extends string>({
   useEffect(() => {
     const el = strip.current;
     const current = el?.querySelector("button[aria-pressed=true]");
-    if (!el || !current || !window.matchMedia("(width < 48rem)").matches) return;
+    if (!el || !current || el.scrollWidth <= el.clientWidth) return;
     const bounds = el.getBoundingClientRect();
     const tab = current.getBoundingClientRect();
     const offset = Math.max(0, tab.right - bounds.right) + Math.min(0, tab.left - bounds.left);

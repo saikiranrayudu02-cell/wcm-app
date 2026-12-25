@@ -217,26 +217,6 @@ export default function CoordinatorDashboardPage() {
           />
         </DashboardOverview>
 
-        {/* Compact 3-Metric Strip */}
-        <div className="meeting-stats hidden md:grid grid-cols-3 gap-2">
-          <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
-            <span className="text-[11px] font-medium text-muted-foreground block truncate">Assigned</span>
-            <span className="text-lg font-semibold text-foreground">{assignedMeetings.length}</span>
-          </div>
-          <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
-            <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 block truncate">In Review</span>
-            <span className="text-lg font-semibold text-amber-600 dark:text-amber-400">
-              {inReviewCount}
-            </span>
-          </div>
-          <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
-            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 block truncate">Approved</span>
-            <span className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-              {approvedCount}
-            </span>
-          </div>
-        </div>
-
         {/* Prioritized Assigned Meetings & Pending Actions */}
         {pendingAssignedMeetings.length > 0 && (
           <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2.5">

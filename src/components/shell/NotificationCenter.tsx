@@ -207,61 +207,24 @@ export function NotificationCenter({
   );
 
   return (
-    <>
-      {/* Mobile & Narrow Tablet (< 768px) */}
-      <div className="md:hidden">
-        <AppBottomSheet
-          open={open}
-          onClose={onClose}
-          title={`Notifications (${unreadCount} unread)`}
-          footer={
-            unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={onMarkAllAsRead}
-                className="w-full h-11 rounded-xl border border-border bg-background hover:bg-accent text-xs font-semibold text-primary inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <CheckCheck className="h-4 w-4" />
-                <span>Mark all as read</span>
-              </button>
-            ) : undefined
-          }
-        >
-          {listContent}
-        </AppBottomSheet>
-      </div>
-
-      {/* Desktop / Tablet (>= 768px) Popover */}
-      {open && (
-        <div className="hidden md:block">
-          <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
-          <div
-            role="dialog"
-            aria-label="Notifications"
-            className="fixed right-6 top-14 z-[var(--z-popover,50)] w-[420px] rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl p-4 text-left"
+    <AppBottomSheet
+      open={open}
+      onClose={onClose}
+      title={`Notifications (${unreadCount} unread)`}
+      footer={
+        unreadCount > 0 ? (
+          <button
+            type="button"
+            onClick={onMarkAllAsRead}
+            className="w-full h-11 rounded-xl border border-border bg-background hover:bg-accent text-xs font-semibold text-primary inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <div className="flex items-center justify-between border-b border-border pb-3 mb-3">
-              <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-primary" />
-                <span className="text-xs font-bold text-foreground">
-                  Notifications ({unreadCount} unread)
-                </span>
-              </div>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onMarkAllAsRead}
-                  className="text-[11px] font-semibold text-primary hover:text-primary-hover flex items-center gap-1 cursor-pointer"
-                >
-                  <CheckCheck className="h-3.5 w-3.5" />
-                  <span>Mark all read</span>
-                </button>
-              )}
-            </div>
-            {listContent}
-          </div>
-        </div>
-      )}
-    </>
+            <CheckCheck className="h-4 w-4" />
+            <span>Mark all as read</span>
+          </button>
+        ) : undefined
+      }
+    >
+      {listContent}
+    </AppBottomSheet>
   );
 }

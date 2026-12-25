@@ -27,7 +27,7 @@ export function MobileHeader({
   onOpenProfile,
 }: MobileHeaderProps) {
   return (
-    <div className="md:hidden flex h-15 w-full items-center justify-between gap-2 px-3">
+    <div className="flex h-15 w-full items-center justify-between gap-2 px-3 sm:px-4">
       {/* Left: Back or Drawer Trigger + Title */}
       <div className="flex items-center gap-2 min-w-0 flex-1">
         {!isRootHome ? (

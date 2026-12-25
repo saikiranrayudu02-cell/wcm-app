@@ -256,7 +256,7 @@ export function AnalyticsHeader({
             </div>
           )}
 
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-muted-foreground pl-2 border-l border-border">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground sm:pl-2 sm:border-l sm:border-border">
             <Calendar className="h-3.5 w-3.5 text-primary" />
             <span className="font-semibold text-foreground">{periodLabel}</span>
             {lastUpdated && (

@@ -55,7 +55,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
     >
       {(pullDist > 0 || refreshing) && (
         <div
-          className="flex items-center justify-center overflow-hidden transition-all duration-150 md:hidden"
+          className="flex items-center justify-center overflow-hidden transition-all duration-150"
           style={{ height: `${pullDist}px` }}
         >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-card border border-border shadow-xs text-[11px] font-semibold text-primary">

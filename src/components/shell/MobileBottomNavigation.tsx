@@ -21,7 +21,7 @@ export function MobileBottomNavigation({
 }: MobileBottomNavigationProps) {
   return (
     <nav
-      className="mobile-tabbar fixed inset-x-0 bottom-0 z-[var(--z-nav,30)] md:hidden select-none"
+      className="mobile-tabbar fixed inset-x-0 bottom-0 z-[var(--z-nav,30)] select-none"
       aria-label="Mobile Bottom Navigation"
     >
       <div className="grid grid-cols-5 h-16 items-stretch px-1">

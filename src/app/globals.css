@@ -532,8 +532,8 @@ img, svg, video, canvas {
   bottom: max(16px, calc(12px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) !important;
 }
 
-/* Prevent auto-zoom on mobile safari */
-@media screen and (max-width: 768px) {
+/* Prevent auto-zoom on mobile & iPad Safari */
+@media (pointer: coarse), screen and (max-width: 1024px) {
   input, select, textarea {
     font-size: 16px !important;
   }
@@ -584,7 +584,7 @@ img, svg, video, canvas {
 }
 
 .app-bottom-nav {
-  @apply fixed bottom-0 left-0 right-0 z-30 md:hidden bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl border-t border-border/80 shadow-lg;
+  @apply fixed bottom-0 left-0 right-0 z-30 bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl border-t border-border/80 shadow-lg;
 }
 
 /* Momentum scrolling on iOS & Android WebViews */
@@ -602,7 +602,7 @@ img, svg, video, canvas {
 }
 
 .sticky-action-bar {
-  @apply sticky bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px)))] md:bottom-0 z-10 bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl border-t border-border py-3 px-4 -mx-3.5 sm:-mx-5 md:mx-0 md:rounded-2xl md:border;
+  @apply sticky bottom-[calc(5.25rem+max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px)))] z-10 bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl border-t border-border py-3 px-4 -mx-3.5 sm:-mx-5 md:mx-0 md:rounded-2xl md:border;
 }
 
 @media (prefers-reduced-motion: reduce) {
