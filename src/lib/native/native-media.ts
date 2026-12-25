@@ -11,9 +11,22 @@ async function webPathToFile(webPath: string, fileName: string, mimeType: string
 }
 
 export async function getCameraPermissionStatus(): Promise<
-  "granted" | "denied" | "prompt" | "prompt-with-rationale" | "limited" | "unsupported"
+  "granted" | "denied" | "prompt" | "prompt-with-rationale" | "limited" | "picker" | "unsupported"
 > {
-  if (!isCapacitorNative()) return "unsupported";
+  if (!isCapacitorNative()) {
+    if (typeof navigator === "undefined") return "unsupported";
+    try {
+      if (navigator.permissions?.query) {
+        const res = await navigator.permissions.query({ name: "camera" as PermissionName });
+        if (res.state === "granted" || res.state === "denied" || res.state === "prompt") {
+          return res.state;
+        }
+      }
+    } catch {
+      // Safari / browsers without camera PermissionName still support file-input capture
+    }
+    return "picker";
+  }
   try {
     const status = await Camera.checkPermissions();
     return status.camera;
@@ -23,7 +36,18 @@ export async function getCameraPermissionStatus(): Promise<
 }
 
 export async function requestCameraPermissionStatus(): Promise<string> {
-  if (!isCapacitorNative()) return "unsupported";
+  if (!isCapacitorNative()) {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      return "picker";
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((t) => t.stop());
+      return "granted";
+    } catch {
+      return "denied";
+    }
+  }
   try {
     const status = await Camera.requestPermissions({ permissions: ["camera"] });
     return status.camera;

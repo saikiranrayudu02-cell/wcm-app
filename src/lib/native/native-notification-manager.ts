@@ -79,13 +79,48 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
 export async function getNativeNotificationPermission(): Promise<
   "granted" | "denied" | "prompt" | "prompt-with-rationale" | "unsupported"
 > {
-  if (!isCapacitorNative()) return "unsupported";
+  if (!isCapacitorNative()) {
+    if (typeof window === "undefined" || typeof Notification === "undefined") {
+      return "unsupported";
+    }
+    if (Notification.permission === "granted") return "granted";
+    if (Notification.permission === "denied") return "denied";
+    return "prompt";
+  }
   try {
     const status: PermissionStatus = await PushNotifications.checkPermissions();
     return status.receive;
   } catch {
     return "unsupported";
   }
+}
+
+export async function requestWebNotificationPermission(): Promise<
+  "granted" | "denied" | "prompt" | "unsupported"
+> {
+  if (typeof window === "undefined" || typeof Notification === "undefined") {
+    return "unsupported";
+  }
+  try {
+    const result = await Notification.requestPermission();
+    if (result === "granted") return "granted";
+    if (result === "denied") return "denied";
+    return "prompt";
+  } catch {
+    return "unsupported";
+  }
+}
+
+export function showWebForegroundNotification(title: string, body: string): void {
+  if (isCapacitorNative()) return;
+  if (typeof window === "undefined" || typeof Notification === "undefined") return;
+  if (Notification.permission !== "granted") return;
+  try {
+    new Notification(title, {
+      body,
+      icon: "/icons/icon-192x192.png",
+    });
+  } catch {}
 }
 
 export async function requestAndRegisterNativePush(options: {

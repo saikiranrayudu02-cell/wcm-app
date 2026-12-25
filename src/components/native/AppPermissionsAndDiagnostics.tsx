@@ -20,6 +20,8 @@ import { isCapacitorNative } from "@/lib/native/platform";
 import {
   getNativeNotificationPermission,
   requestAndRegisterNativePush,
+  requestWebNotificationPermission,
+  showWebForegroundNotification,
 } from "@/lib/native/native-notification-manager";
 import {
   getCameraPermissionStatus,
@@ -56,7 +58,7 @@ function formatPermissionBadge(status: string): { label: string; cls: string } {
       };
     default:
       return {
-        label: "Browser Mode",
+        label: "Not Supported",
         cls: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
       };
   }
@@ -103,6 +105,20 @@ export function AppPermissionsAndDiagnostics({ userRole }: { userRole: string })
   }, [refreshAll]);
 
   const handleRequestNotifications = async () => {
+    if (!isCapacitorNative()) {
+      const perm = await requestWebNotificationPermission();
+      setNotifPerm(perm);
+      if (perm === "denied") {
+        toast.info("Browser notification permission is blocked. Enable it in your browser site settings.");
+      } else if (perm === "granted") {
+        toast.success("Browser notifications enabled.");
+      } else if (perm === "unsupported") {
+        toast.info("This browser does not support desktop/web notifications. In-app notifications remain active.");
+      }
+      refreshAll();
+      return;
+    }
+
     const res = await requestAndRegisterNativePush({
       userRole,
       promptIfNeeded: true,
@@ -120,7 +136,7 @@ export function AppPermissionsAndDiagnostics({ userRole }: { userRole: string })
     const res = await requestCameraPermissionStatus();
     setCameraPerm(res);
     if (res === "granted") toast.success("Camera permission granted.");
-    else if (res === "denied") toast.info("Enable Camera permission in Android App Settings.");
+    else if (res === "denied") toast.info("Enable Camera permission in your device or browser site settings.");
   };
 
   const handleSendTest = async () => {
@@ -129,10 +145,16 @@ export function AppPermissionsAndDiagnostics({ userRole }: { userRole: string })
       const res = await fetch("/api/notifications/test", { method: "POST" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Test notification failed");
+      if (!isCapacitorNative()) {
+        showWebForegroundNotification(
+          "WCM Test Notification",
+          "Your WCM Mission & Outreach notification channel is active and ready."
+        );
+      }
       if (json.firebaseConfigured) {
         toast.success("Test notification dispatched via FCM & in-app.");
       } else {
-        toast.info("In-app test notification created (Firebase server credentials not yet configured).");
+        toast.info("In-app test notification created.");
       }
       refreshAll();
     } catch (err: any) {
@@ -150,7 +172,7 @@ export function AppPermissionsAndDiagnostics({ userRole }: { userRole: string })
       desc: "Real-time meeting assignments, approvals, and reminders",
       status: notifPerm,
       action:
-        native && notifPerm !== "granted"
+        notifPerm !== "granted" && notifPerm !== "unsupported"
           ? { label: notifPerm === "denied" ? "Retry Request" : "Allow", onClick: handleRequestNotifications }
           : null,
     },
@@ -160,7 +182,7 @@ export function AppPermissionsAndDiagnostics({ userRole }: { userRole: string })
       desc: "Capture meeting photographs directly inside forms",
       status: cameraPerm,
       action:
-        native && cameraPerm !== "granted"
+        cameraPerm !== "granted" && cameraPerm !== "unsupported" && cameraPerm !== "picker"
           ? { label: "Allow", onClick: handleRequestCamera }
           : null,
     },

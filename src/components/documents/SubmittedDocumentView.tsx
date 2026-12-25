@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Download, Eye, FileText, Paperclip } from "lucide-react";
+import { Download, Eye, FileText, Paperclip, Share2 } from "lucide-react";
+import { saveOrShareBinaryFile, triggerNativeHaptic } from "@/lib/native/native-downloads";
 import { FUTURE_OPPORTUNITIES_OPTIONS } from "@/lib/form-schemas";
 import { formatDateIST } from "@/lib/date-ist";
 import {
@@ -184,6 +185,27 @@ export function SubmittedDocumentView({
                       <Download className="h-3 w-3" />
                       Download
                     </a>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(viewUrl);
+                          if (!res.ok) return;
+                          const blob = await res.blob();
+                          await saveOrShareBinaryFile({
+                            blob,
+                            fileName: att.fileName || "attachment",
+                            shareTitle: att.fileName || "WCM Document",
+                            preferShare: true,
+                          });
+                          await triggerNativeHaptic("light");
+                        } catch {}
+                      }}
+                      className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:underline font-semibold cursor-pointer"
+                    >
+                      <Share2 className="h-3 w-3" />
+                      Share
+                    </button>
                   </div>
                 );
               })}

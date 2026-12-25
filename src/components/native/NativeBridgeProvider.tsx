@@ -90,9 +90,21 @@ export function NativeBridgeProvider({
     };
   }, [onRefreshNotifications]);
 
-  // 4. Android App Lifecycle & Hardware Back Button
+  // 4. App Lifecycle (Native + Browser Tab/PWA Resume) & Hardware Back Button
   useEffect(() => {
-    if (!isCapacitorNative()) return;
+    if (!isCapacitorNative()) {
+      const onResume = () => {
+        if (document.visibilityState === "visible") {
+          onRefreshNotifications();
+        }
+      };
+      document.addEventListener("visibilitychange", onResume);
+      window.addEventListener("focus", onResume);
+      return () => {
+        document.removeEventListener("visibilitychange", onResume);
+        window.removeEventListener("focus", onResume);
+      };
+    }
 
     const handles: Array<{ remove: () => Promise<void> }> = [];
 

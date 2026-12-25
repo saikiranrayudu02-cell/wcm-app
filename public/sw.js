@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wcm-outreach-pwa-v4';
+const CACHE_NAME = 'wcm-outreach-pwa-v5';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_ASSETS = [
@@ -115,4 +115,30 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification?.data && event.notification.data.targetUrl) || '/';
+  const safePath =
+    typeof targetUrl === 'string' && targetUrl.startsWith('/') && !targetUrl.startsWith('//')
+      ? targetUrl
+      : '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) {
+            return client.navigate(safePath);
+          }
+          return client;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(safePath);
+      }
+    })
+  );
 });
