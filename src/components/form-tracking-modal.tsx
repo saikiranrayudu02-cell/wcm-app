@@ -135,7 +135,7 @@ export function FormTrackingModal({
   const currentFormData = activeTab === 1 ? report?.verification : activeTab === 2 ? report?.attendance : report?.report;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+    <div className="form-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
       <div className="relative w-full max-w-5xl bg-card border-t sm:border border-border rounded-none sm:rounded-2xl shadow-2xl h-dvh sm:h-auto sm:max-h-[92dvh] flex flex-col text-left sm:my-auto overflow-hidden animate-sheetSlideUp sm:animate-modal pb-[var(--sab)] sm:pb-0">
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0 bg-muted/40">
           <div className="h-1.5 w-11 rounded-full bg-border" />

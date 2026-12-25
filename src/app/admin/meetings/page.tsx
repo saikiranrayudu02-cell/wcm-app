@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateIST } from "@/lib/date-ist";
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -385,7 +386,7 @@ function AdminMeetingsContent() {
 
         {/* TAB 1: CREATE MEETING */}
         {activeTab === "create" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="meeting-create grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Column: Form Details */}
             <div className="lg:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
               <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -409,7 +410,7 @@ function AdminMeetingsContent() {
                     type="date"
                     value={meetingDate}
                     onChange={(e) => setMeetingDate(e.target.value)}
-                    min={new Date().toISOString().split("T")[0]}
+                    min={formatDateIST(new Date())}
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer"
                   />
                 </div>

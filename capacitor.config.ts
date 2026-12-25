@@ -1,13 +1,19 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+const server = new URL(process.env.CAPACITOR_SERVER_URL ?? 'https://wcm-app-six.vercel.app');
+if (server.protocol !== 'https:' || server.username || server.password ||
+    server.pathname !== '/' || server.search || server.hash) {
+  throw new Error('CAPACITOR_SERVER_URL must be an HTTPS origin without credentials, path, query or fragment');
+}
+
 const config: CapacitorConfig = {
   appId: 'org.wcm.outreach',
   appName: 'WCM Mission & Outreach',
   webDir: 'public',
   server: {
-    url: 'https://wcm-app-six.vercel.app',
+    url: server.origin,
     cleartext: false,
-    allowNavigation: ['wcm-app-six.vercel.app'],
+    allowNavigation: [server.hostname],
   },
   android: {
     allowMixedContent: false,

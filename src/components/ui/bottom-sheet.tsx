@@ -49,7 +49,7 @@ export function BottomSheet({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 w-full ${maxWidthClass} bg-card text-card-foreground border-t sm:border border-border rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] animate-sheetSlideUp sm:animate-modal overflow-hidden`}
+        className={`app-sheet relative z-10 w-full ${maxWidthClass} bg-card text-card-foreground border-t sm:border border-border rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[88dvh] animate-sheetSlideUp sm:animate-modal overflow-hidden`}
       >
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="h-1.5 w-11 rounded-full bg-border-elevated" />
@@ -80,7 +80,7 @@ export function BottomSheet({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto scroll-touch px-4 sm:px-6 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain scroll-touch px-4 sm:px-6 py-4">
           {children}
         </div>
 

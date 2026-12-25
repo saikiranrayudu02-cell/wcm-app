@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /**
- * Compact operational header — sentence-case, single-row on mobile and desktop.
+ * Page actions wrap below long titles on narrow screens.
  */
 export function AppPageHeader({
   title,
@@ -19,7 +19,7 @@ export function AppPageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 pb-2 border-b border-border/60">
+    <div className="page-heading flex items-center justify-between gap-3 pb-2 border-b border-border/60">
       <div className="flex items-center gap-2.5 min-w-0">
         {icon && (
           <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -99,7 +99,7 @@ export function AppBottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative z-10 w-full md:max-w-lg max-h-[88dvh] flex flex-col bg-card text-card-foreground border-t md:border border-border rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom,0px)] focus:outline-none"
+        className="app-sheet relative z-10 w-full md:max-w-lg max-h-[88dvh] flex flex-col bg-card text-card-foreground border-t md:border border-border rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden pb-[var(--sab)] focus:outline-none"
       >
         {/* Mobile drag handle */}
         <div className="flex justify-center pt-2.5 pb-1 md:hidden shrink-0">
@@ -127,7 +127,7 @@ export function AppBottomSheet({
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4">{children}</div>
 
         {/* Optional sticky footer */}
         {footer && (
@@ -153,14 +153,26 @@ export function AppSegmentedTabs<T extends string>({
   value: T;
   onChange: (id: T) => void;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current;
+    const current = el?.querySelector("button[aria-pressed=true]");
+    if (!el || !current || !window.matchMedia("(width < 48rem)").matches) return;
+    const bounds = el.getBoundingClientRect();
+    const tab = current.getBoundingClientRect();
+    const offset = Math.max(0, tab.right - bounds.right) + Math.min(0, tab.left - bounds.left);
+    if (offset) el.scrollBy({ left: offset, behavior: "auto" });
+  }, [value]);
+
   return (
-    <div className="w-full sm:w-fit max-w-full overflow-x-auto no-scrollbar">
+    <div ref={strip} className="app-tabs w-full sm:w-fit max-w-full overflow-x-auto no-scrollbar">
       <div className="inline-flex items-center p-1 rounded-xl bg-muted/70 border border-border/60 gap-0.5 sm:gap-1 min-w-max">
         {tabs.map((t) => {
           const active = t.id === value;
           return (
             <button
               key={t.id}
+              aria-pressed={active}
               type="button"
               onClick={() => onChange(t.id)}
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer min-h-8 shrink-0 ${

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateIST } from "@/lib/date-ist";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -65,9 +66,7 @@ export function AttendanceForm({
 
   const buildInitialState = useCallback((): AttendanceFormData => {
     const initialDate = initialData?.date
-      ? typeof initialData.date === "string"
-        ? initialData.date.split("T")[0]
-        : new Date(initialData.date).toISOString().split("T")[0]
+      ? formatDateIST(initialData.date)
       : scheduledDateIST || "";
 
     return {

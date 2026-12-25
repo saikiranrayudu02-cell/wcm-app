@@ -108,9 +108,7 @@ export function EvaluationForm({
       }));
 
     const subDate = initialData?.submissionDate
-      ? typeof initialData.submissionDate === "string"
-        ? initialData.submissionDate.split("T")[0]
-        : new Date(initialData.submissionDate).toISOString().split("T")[0]
+      ? formatDateIST(initialData.submissionDate)
       : formatDateIST(new Date());
 
     return {

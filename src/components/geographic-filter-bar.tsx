@@ -149,7 +149,7 @@ export function GeographicFilterBar({
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 rounded-2xl p-4 shadow-sm transition-all ${className}`}
+      className={`region-filter bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 rounded-2xl p-4 shadow-sm transition-all ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">

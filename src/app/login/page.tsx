@@ -108,7 +108,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center px-4 sm:px-6 pt-[max(2rem,calc(1.5rem+env(safe-area-inset-top,0px)))] pb-[max(2rem,calc(1.5rem+env(safe-area-inset-bottom,0px)))] pl-[max(1rem,calc(1rem+env(safe-area-inset-left,0px)))] pr-[max(1rem,calc(1rem+env(safe-area-inset-right,0px)))] font-sans bg-background text-foreground overflow-x-hidden">
+    <div className="login-screen relative flex min-h-screen items-center justify-center px-4 sm:px-6 pt-[max(2rem,calc(1.5rem+env(safe-area-inset-top,0px)))] pb-[max(2rem,calc(1.5rem+env(safe-area-inset-bottom,0px)))] pl-[max(1rem,calc(1rem+env(safe-area-inset-left,0px)))] pr-[max(1rem,calc(1rem+env(safe-area-inset-right,0px)))] font-sans bg-background text-foreground overflow-x-hidden">
       {/* Subtle decorative background pattern */}
       <div className="absolute inset-0 dot-pattern opacity-40 pointer-events-none" />
 
@@ -116,7 +116,7 @@ export default function LoginPage() {
       <div className="relative w-full max-w-100 space-y-5 animate-slideUp z-10">
         {/* Brand header */}
         <div className="flex flex-col items-center text-center">
-          <div className="w-full max-w-72 sm:max-w-80 rounded-2xl p-2 border border-border bg-card shadow-lg overflow-hidden">
+          <div className="login-banner w-full max-w-72 sm:max-w-80 rounded-2xl p-2 border border-border bg-card shadow-lg overflow-hidden">
             <img 
               src="/wcm-brand-banner.jpg" 
               alt="WCM Ministry Outreach" 
@@ -132,7 +132,7 @@ export default function LoginPage() {
         </div>
 
         {/* Credentials Form Card */}
-        <div className="rounded-2xl p-5 sm:p-6 border border-border bg-card shadow-sm">
+        <div className="login-panel rounded-2xl p-5 sm:p-6 border border-border bg-card shadow-sm">
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div className="space-y-3.5">
               <div>

@@ -70,7 +70,7 @@ export function PeopleDirectory({
         ) : (
           <>
             {/* Mobile Compact Directory Rows (< md) */}
-            <div className="md:hidden divide-y divide-border/60">
+            <div className="contact-rows md:hidden divide-y divide-border/60">
               {users.map((u) => {
                 const isActive = u.isActive !== false;
                 return (

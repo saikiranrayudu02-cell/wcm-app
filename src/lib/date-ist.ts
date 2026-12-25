@@ -10,53 +10,28 @@ const IST_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
+function validCalendarDay(day: string): boolean {
+  const date = new Date(day + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(day + "T");
+}
+
 export function formatDateIST(input: Date | string): string {
   if (typeof input === "string") {
-    const dateOnlyMatch = input.trim().match(/^(\d{4}-\d{2}-\d{2})$/);
-    if (dateOnlyMatch) {
-      return dateOnlyMatch[1];
-    }
+    input = input.trim();
+    const day = input.match(/^(\d{4}-\d{2}-\d{2})(?:$|[Tt\s])/)?.[1];
+    if (day && !validCalendarDay(day)) return "";
+    if (day === input) return day;
   }
-  const d = input instanceof Date ? input : new Date(input);
-  if (isNaN(d.getTime())) {
-    return "";
-  }
-  return IST_DATE_FORMATTER.format(d);
+  const date = input instanceof Date ? input : new Date(input);
+  return Number.isFinite(date.getTime()) ? IST_DATE_FORMATTER.format(date) : "";
 }
 
 export function parseAuthoritativeDateIST(
   input: Date | string | null | undefined
 ): { date: Date; dateStr: string } | null {
   if (!input) return null;
-
-  if (typeof input === "string") {
-    const trimmed = input.trim();
-    const ymdMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (ymdMatch) {
-      const dateStr = `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}`;
-      const d = new Date(`${dateStr}T00:00:00+05:30`);
-      if (!isNaN(d.getTime())) {
-        return { date: d, dateStr };
-      }
-    }
-    const parsed = new Date(trimmed);
-    if (!isNaN(parsed.getTime())) {
-      const dateStr = IST_DATE_FORMATTER.format(parsed);
-      return {
-        date: new Date(`${dateStr}T00:00:00+05:30`),
-        dateStr,
-      };
-    }
-    return null;
-  }
-
-  if (input instanceof Date && !isNaN(input.getTime())) {
-    const dateStr = IST_DATE_FORMATTER.format(input);
-    return {
-      date: new Date(`${dateStr}T00:00:00+05:30`),
-      dateStr,
-    };
-  }
-
-  return null;
+  const dateStr = formatDateIST(input);
+  if (!dateStr) return null;
+  const date = new Date(dateStr + "T00:00:00+05:30");
+  return Number.isFinite(date.getTime()) ? { date, dateStr } : null;
 }

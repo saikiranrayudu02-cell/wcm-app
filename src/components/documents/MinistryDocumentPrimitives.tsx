@@ -183,7 +183,7 @@ export function MinistryDocumentLayout({
   footer?: React.ReactNode;
 }) {
   return (
-    <div className="max-w-4xl mx-auto w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#FCFBF8] dark:bg-[#14171D] shadow-xs overflow-hidden text-left">
+    <div data-mode={mode} className="ministry-document max-w-4xl mx-auto w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#FCFBF8] dark:bg-[#14171D] shadow-xs overflow-hidden text-left">
       <MinistryDocumentHeader meta={header} mode={mode} />
 
       {sections && sections.length > 1 && (
@@ -332,7 +332,7 @@ function FieldError({ error }: { error?: string }) {
 }
 
 const INPUT_BASE_CLASS =
-  "w-full min-h-[42px] px-2.5 py-2 text-base sm:text-sm text-[#101F33] dark:text-slate-100 bg-transparent border-0 border-b border-slate-300 dark:border-slate-700 rounded-none focus:outline-none focus:border-[#173B70] dark:focus:border-[#B99A60] focus:bg-slate-50/70 dark:focus:bg-slate-900/50 transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500";
+  "document-input w-full min-h-[42px] px-2.5 py-2 text-base sm:text-sm text-[#101F33] dark:text-slate-100 bg-transparent border-0 border-b border-slate-300 dark:border-slate-700 rounded-none focus:outline-none focus:border-[#173B70] dark:focus:border-[#B99A60] focus:bg-slate-50/70 dark:focus:bg-slate-900/50 transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-500";
 
 export function DocumentTextField({
   fieldKey,
@@ -767,7 +767,7 @@ export function DocumentActionBar({
   const busy = Boolean(saving || submitting);
 
   return (
-    <div className="sticky bottom-0 z-20 px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[#FCFBF8]/95 dark:bg-[#14171D]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+    <div className="document-actions sticky bottom-0 z-20 px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[#FCFBF8]/95 dark:bg-[#14171D]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
       {mode === "edit" ? (
         <>
           <div className="flex items-center gap-2">

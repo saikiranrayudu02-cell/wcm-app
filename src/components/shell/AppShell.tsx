@@ -268,7 +268,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
           onRefreshNotifications={() => fetchNotifications()}
         />
         {/* Top App Bar */}
-        <header className="sticky top-0 z-[var(--z-header,20)] border-b border-border bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl pt-[var(--sat)]">
+        <header className="mobile-toolbar sticky top-0 z-[var(--z-header,20)] border-b border-border bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl pt-[var(--sat)]">
           <MobileHeader
             title={pageTitle}
             roleLabel={formatRoleBadge(role)}
@@ -359,7 +359,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
         />
 
         {/* Predictable Scrolling Main Content (single bottom clearance, zero transform ancestor) */}
-        <main className="flex-1 p-2.5 sm:p-4 lg:p-5 max-w-[1440px] w-full mx-auto animate-slideUp pb-[calc(5rem+var(--sab))] md:pb-6 min-w-0">
+        <main className="app-content flex-1 p-2.5 sm:p-4 lg:p-5 max-w-[1440px] w-full mx-auto animate-slideUp pb-[calc(5rem+var(--sab))] md:pb-6 min-w-0">
           {children}
         </main>
 

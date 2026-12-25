@@ -419,7 +419,7 @@ export default function ProfilePage() {
 
   return (
     <DashboardLayout>
-      <div className="max-w-5xl mx-auto pb-8 overflow-x-hidden">
+      <div className="account-screen max-w-5xl mx-auto pb-8 overflow-x-hidden">
         {loading ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3 text-muted-foreground">
             <Loader2 className="h-7 w-7 animate-spin text-primary" />
@@ -442,7 +442,7 @@ export default function ProfilePage() {
               {/* LEFT / TOP COLUMN: Signature Portrait + Compact Identity + Unified Contribution */}
               <div className="lg:col-span-5 lg:border-r border-border flex flex-col">
                 {/* 1. Signature Portrait Header (~25% mobile viewport, full-width editorial frame) */}
-                <div className="relative w-full h-[25dvh] min-h-[196px] max-h-[260px] lg:h-[290px] lg:max-h-[290px] bg-[#0B1221] overflow-hidden select-none">
+                <div className="account-photo relative w-full h-[25dvh] min-h-[196px] max-h-[260px] lg:h-[290px] lg:max-h-[290px] bg-[#0B1221] overflow-hidden select-none">
                   {profile.image ? (
                     <img
                       src={profile.image}
@@ -520,7 +520,7 @@ export default function ProfilePage() {
                 </div>
 
                 {/* 2. Compact Ministry Identity */}
-                <div className="p-4 sm:p-5 border-b border-border space-y-2.5">
+                <div className="account-name p-4 sm:p-5 border-b border-border space-y-2.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
@@ -753,7 +753,7 @@ export default function ProfilePage() {
                 </div>
 
                 {/* 5. Compact Action Dock */}
-                <div className="px-4 sm:px-6 py-4 border-t border-border bg-card/60">
+                <div className="account-actions px-4 sm:px-6 py-4 border-t border-border bg-card/60">
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
@@ -1049,6 +1049,7 @@ export default function ProfilePage() {
                   return (
                     <button
                       key={opt.id}
+                      aria-pressed={active}
                       type="button"
                       onClick={() => setTheme(opt.id)}
                       className={`h-11 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
@@ -1168,7 +1169,7 @@ function ModalSheet({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-fadeIn">
-      <div className="w-full max-w-md bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden animate-sheetSlideUp sm:animate-modal pb-[max(1rem,var(--sab))] sm:pb-0">
+      <div className="account-sheet w-full max-w-md bg-card border-t sm:border border-border rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden animate-sheetSlideUp sm:animate-modal pb-[max(1rem,var(--sab))] sm:pb-0">
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center">
           <div className="h-1 w-10 rounded-full bg-border" />
         </div>

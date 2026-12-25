@@ -80,9 +80,9 @@ export function NavigationDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Navigation Menu"
-        className="relative z-10 flex w-72 max-w-[85vw] flex-col justify-between bg-sidebar text-sidebar-foreground p-4 shadow-2xl h-dvh border-r border-border pb-[max(1rem,var(--sab))] focus:outline-none"
+        className="mobile-drawer relative z-10 flex w-72 max-w-[85vw] flex-col justify-between bg-sidebar text-sidebar-foreground p-4 shadow-2xl h-dvh border-r border-border pb-[max(1rem,var(--sab))] focus:outline-none"
       >
-        <div className="space-y-4 overflow-y-auto pr-1 no-scrollbar">
+        <div className="space-y-4 overflow-y-auto overscroll-contain pr-1 no-scrollbar">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2.5">

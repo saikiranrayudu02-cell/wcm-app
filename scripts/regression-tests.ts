@@ -27,6 +27,17 @@ test("parseAuthoritativeDateIST rejects missing/invalid dates instead of inventi
   assert.equal(valid.dateStr, "2026-12-25");
 });
 
+test("IST dates reject calendar overflow and preserve leap days", () => {
+  for (const day of ["2026-02-30", "2025-02-29", "2026-04-31", "2026-13-01", "2026-02-30T00:00:00Z"]) {
+    assert.equal(parseAuthoritativeDateIST(day), null);
+    assert.equal(formatDateIST(day), "");
+  }
+  const leap = parseAuthoritativeDateIST("2024-02-29");
+  assert.equal(leap?.date.toISOString(), "2024-02-28T18:30:00.000Z");
+  assert.equal(formatDateIST(new Date("2024-02-28T18:29:59Z")), "2024-02-28");
+  assert.equal(formatDateIST(new Date("2024-02-28T18:30:00Z")), "2024-02-29");
+});
+
 // 2. RBAC & Cross-Territory IDOR checks
 const adminUser: AuthenticatedUser = {
   id: "u-admin",

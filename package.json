@@ -6,6 +6,7 @@
     "dev": "next dev --turbopack",
     "build": "prisma generate && next build",
     "start": "next start",
+    "test": "node --import tsx scripts/regression-tests.ts",
     "lint": "eslint",
     "postinstall": "prisma generate",
     "cap:sync": "cap sync android",

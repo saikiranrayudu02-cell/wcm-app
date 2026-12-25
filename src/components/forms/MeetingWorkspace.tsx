@@ -149,7 +149,7 @@ export function MeetingWorkspace({
   const reviewerComments: any[] = data.reviewerComments || [];
 
   return (
-    <div className="space-y-4 text-left pb-10">
+    <div className="meeting-workspace space-y-4 text-left pb-10">
       {/* Back + Canonical Identity Header */}
       <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">

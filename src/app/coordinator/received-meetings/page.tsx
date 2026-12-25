@@ -164,7 +164,7 @@ function CoordinatorReceivedMeetingsContent() {
                   return (
                     <div
                       key={m.id}
-                      className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3 text-left"
+                      className="meeting-item p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3 text-left"
                     >
                       <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
                         <span className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400">

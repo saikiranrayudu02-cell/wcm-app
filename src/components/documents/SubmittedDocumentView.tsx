@@ -199,9 +199,7 @@ export function SubmittedDocumentView({
     const pastors = Number(a?.pastorsAttended ?? 0);
     const total = members + pastors;
     const attendanceDate = a?.date
-      ? typeof a.date === "string"
-        ? a.date.split("T")[0]
-        : formatDateIST(a.date)
+      ? formatDateIST(a.date)
       : null;
 
     return (
@@ -258,9 +256,7 @@ export function SubmittedDocumentView({
   // EVALUATION
   const eMedia = Array.isArray(e?.media) ? e.media : [];
   const subDate = e?.submissionDate
-    ? typeof e.submissionDate === "string"
-      ? e.submissionDate.split("T")[0]
-      : formatDateIST(e.submissionDate)
+    ? formatDateIST(e.submissionDate)
     : null;
 
   return (

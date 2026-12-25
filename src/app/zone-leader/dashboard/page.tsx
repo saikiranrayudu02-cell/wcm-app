@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateIST } from "@/lib/date-ist";
 import React, { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { PullToRefresh } from "@/components/ui/pull-to-refresh";
@@ -17,6 +18,7 @@ import { MonthlySummary } from "@/components/monthly-summary";
 import { FormStatusBadge } from "@/components/form-status-badge";
 import { FormTrackingTable } from "@/components/form-tracking-table";
 import { MeetingReviewModal } from "@/components/meeting-review-modal";
+import { DashboardOverview } from "@/components/ui/dashboard-overview";
 import { AppPageHeader, AppSegmentedTabs } from "@/components/ui/app-primitives";
 import { PeopleDirectory } from "@/components/people-directory";
 
@@ -434,7 +436,7 @@ export default function ZoneLeaderDashboardPage() {
       volunteerSupport: data.verification?.volunteerSupport || "Arranged By Host",
     });
     setEditAForm({
-      date: data.attendance?.date ? new Date(data.attendance.date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+      date: data.attendance?.date ? formatDateIST(data.attendance.date) : formatDateIST(new Date()),
       location: data.attendance?.location || "",
       fieldExecuter: data.attendance?.fieldExecuter || "",
       coordinator: data.attendance?.coordinator || "",
@@ -456,7 +458,7 @@ export default function ZoneLeaderDashboardPage() {
       coordinatorName: data.report?.coordinatorName || "",
       designation: data.report?.designation || "",
       signature: data.report?.signature || "",
-      submissionDate: data.report?.submissionDate ? new Date(data.report.submissionDate).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+      submissionDate: data.report?.submissionDate ? formatDateIST(data.report.submissionDate) : formatDateIST(new Date()),
       followingWcmMembersCount: data.report?.followingWcmMembersCount ?? 0,
     });
     setIsEditingReport(true);
@@ -529,50 +531,53 @@ export default function ZoneLeaderDashboardPage() {
   return (
     <DashboardLayout>
       <PullToRefresh onRefresh={async () => { await Promise.all([fetchUsers(), fetchReports(), fetchNotifications(), fetchConfirmations()]); }}>
-      <div className="space-y-6 animate-fadeIn text-left">
+      <div className="role-dashboard space-y-6 animate-fadeIn text-left">
         {/* Header */}
-        <AppPageHeader
-          title={user?.zone ? `${user.zone}` : "Zonal Leader"}
-          subtitle={`${usersList.length} members • ${reportsList.length} reports`}
-          actions={
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  fetchUsers();
-                  fetchReports();
-                  fetchNotifications();
-                  fetchConfirmations();
-                  toast.success("Dashboard data refreshed");
-                }}
-                aria-label="Refresh"
-                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer active:scale-95"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
-              <a
-                href="/zone-leader/assigned-meetings"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-accent text-foreground px-3 h-9 text-xs font-semibold transition-all cursor-pointer active:scale-95"
-              >
-                <CalendarCheck className="h-3.5 w-3.5 text-primary" />
-                <span className="hidden sm:inline">Meetings</span>
-              </a>
-              {activeTab === "users" && (
+        <DashboardOverview counts={[usersLoading ? null : usersList.length, reportsLoading ? null : reportsList.length, notificationsLoading ? null : notificationsList.length]}>
+          <AppPageHeader
+            title={user?.zone ? `${user.zone}` : "Zonal Leader"}
+            subtitle={`${usersList.length} members • ${reportsList.length} reports`}
+            actions={
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    resetForm();
-                    setShowCreateModal(true);
+                    fetchUsers();
+                    fetchReports();
+                    fetchNotifications();
+                    fetchConfirmations();
+                    toast.success("Dashboard data refreshed");
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-3.5 h-9 text-xs font-semibold text-primary-foreground transition-all shadow-xs cursor-pointer active:scale-95"
+                  aria-label="Refresh"
+                  className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer active:scale-95"
                 >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Add User</span>
+                  <RefreshCw className="h-4 w-4" />
                 </button>
-              )}
-            </div>
-          }
-        />
+                <a
+                  aria-label="Meetings"
+                  href="/zone-leader/assigned-meetings"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-accent text-foreground px-3 h-9 text-xs font-semibold transition-all cursor-pointer active:scale-95"
+                >
+                  <CalendarCheck className="h-3.5 w-3.5 text-primary" />
+                  <span className="hidden sm:inline">Meetings</span>
+                </a>
+                {activeTab === "users" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetForm();
+                      setShowCreateModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-3.5 h-9 text-xs font-semibold text-primary-foreground transition-all shadow-xs cursor-pointer active:scale-95"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Add User</span>
+                  </button>
+                )}
+              </div>
+            }
+          />
+        </DashboardOverview>
 
         {/* Segmented Tabs */}
         <AppSegmentedTabs
@@ -850,7 +855,7 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Modal: Create User */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+        <div className="form-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
           <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
             <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
@@ -956,7 +961,7 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Modal: Edit User */}
       {showEditModal && selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+        <div className="form-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
           <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
             <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
@@ -1050,7 +1055,7 @@ export default function ZoneLeaderDashboardPage() {
 
       {/* Modal: Review Confirmation Request */}
       {showConfirmModal && selectedConfirm && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+        <div className="form-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
           <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
             <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">

@@ -21,73 +21,43 @@ export function MobileBottomNavigation({
 }: MobileBottomNavigationProps) {
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-[var(--z-nav,30)] md:hidden bg-background/95 dark:bg-[#111114]/95 backdrop-blur-xl border-t border-border shadow-[0_-4px_24px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.5)] select-none"
+      className="mobile-tabbar fixed inset-x-0 bottom-0 z-[var(--z-nav,30)] md:hidden select-none"
       aria-label="Mobile Bottom Navigation"
     >
-      <div className="grid grid-cols-5 h-16 items-center px-1 pb-[var(--sab)]">
+      <div className="grid grid-cols-5 h-16 items-stretch px-1">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = tab.isMore
             ? drawerOpen
             : isLinkActive(tab.href, pathname, searchParams);
 
+          const itemClass = "flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl native-press " +
+            (active ? "text-primary" : "text-muted-foreground");
+
           const tabContent = (
             <>
-              <div className="relative">
-                <Icon
-                  className={`h-5 w-5 transition-transform duration-150 ${
-                    active ? "scale-110" : ""
-                  }`}
-                />
+              <span className={`relative grid h-8 w-14 max-w-full place-items-center rounded-full transition-colors ${active ? "bg-primary/12" : ""}`}>
+                <Icon className="size-[22px]" strokeWidth={active ? 2.35 : 1.85} />
                 {tab.badge && (
-                  <span className="absolute -top-1 -right-2 px-1 py-0.2 text-[8px] font-black rounded-full bg-primary text-white leading-none">
+                  <span className="absolute -top-0.5 right-0 rounded-full bg-primary px-1 text-[9px] font-bold leading-[14px] text-primary-foreground">
                     {tab.badge}
                   </span>
                 )}
-              </div>
-              <span
-                className={`text-[10px] tracking-tight leading-none truncate max-w-full ${
-                  active ? "font-bold text-foreground" : "font-medium"
-                }`}
-              >
+              </span>
+              <span className={`max-w-full text-[clamp(10px,2.85vw,12px)] leading-tight tracking-tight ${active ? "font-bold" : "font-medium"}`}>
                 {tab.name}
               </span>
-              <span
-                className={`h-1 w-1 rounded-full mt-0.5 ${
-                  active ? "bg-primary" : "bg-transparent"
-                }`}
-              />
             </>
           );
 
-          if (tab.isMore) {
-            return (
-              <button
-                key={tab.name}
-                type="button"
-                onClick={onOpenDrawer}
-                className={`min-h-11 flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-xl transition-colors cursor-pointer select-none active:scale-95 ${
-                  active
-                    ? "text-primary font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tabContent}
-              </button>
-            );
-          }
-
-          return (
-            <Link
-              key={tab.name}
-              href={tab.href || "/"}
-              prefetch={true}
-              className={`min-h-11 flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-xl transition-colors cursor-pointer select-none active:scale-95 ${
-                active
-                  ? "text-primary font-bold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
+          return tab.isMore ? (
+            <button key={tab.name} type="button" onClick={onOpenDrawer}
+              aria-expanded={drawerOpen} className={itemClass}>
+              {tabContent}
+            </button>
+          ) : (
+            <Link key={tab.name} href={tab.href || "/"} prefetch={true}
+              aria-current={active ? "page" : undefined} className={itemClass}>
               {tabContent}
             </Link>
           );

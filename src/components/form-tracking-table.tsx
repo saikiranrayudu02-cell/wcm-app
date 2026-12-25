@@ -115,7 +115,7 @@ export function FormTrackingTable({
         </div>
 
         {/* Search & Status Filter */}
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="report-search flex items-center gap-2 w-full md:w-auto">
           <div className="relative flex-1 md:flex-initial">
             <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -159,7 +159,7 @@ export function FormTrackingTable({
       ) : (
         <>
           {/* Mobile Cards View (< md) */}
-          <div className="md:hidden space-y-3">
+          <div className="report-cards md:hidden space-y-3">
             {filteredReports.map((r: any) => (
               <div
                 key={r.id}

@@ -11,6 +11,7 @@ import {
   ShieldCheck, PhoneCall, KeyRound, Power, CheckCircle2, XCircle, Search, Layers, GitFork, SlidersHorizontal, MoreVertical, MapPin, Droplet, Home
 } from "lucide-react";
 import { toast } from "sonner";
+import { DashboardOverview } from "@/components/ui/dashboard-overview";
 import { AppPageHeader, AppBottomSheet, AppSegmentedTabs } from "@/components/ui/app-primitives";
 
 import { useUIStore } from "@/store/ui-store";
@@ -427,42 +428,44 @@ function AdminDashboardContent() {
   return (
     <DashboardLayout>
       <PullToRefresh onRefresh={async () => { await Promise.all([fetchUsers(), fetchReports(), fetchNotifications(), fetchConfirmations()]); }}>
-      <div className="space-y-3 text-left">
+      <div className="role-dashboard space-y-3 text-left">
         {/* Compact Operational Header */}
-        <AppPageHeader
-          title={activeTab === "users" ? "People" : "Admin Operations"}
-          subtitle={
-            activeTab === "users"
-              ? `${usersList.length} accounts in directory`
-              : "Reports, analytics, messages & confirmations"
-          }
-          actions={
-            <>
-              <button
-                onClick={() => {
-                  fetchUsers();
-                  fetchReports();
-                  fetchNotifications();
-                  fetchConfirmations();
-                  toast.success("Refreshed");
-                }}
-                aria-label="Refresh"
-                className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
-              {activeTab === "users" && (
+        <DashboardOverview counts={[usersLoading ? null : usersList.length, reportsLoading ? null : reportsList.length, notificationsLoading ? null : notificationsList.length]}>
+          <AppPageHeader
+            title={activeTab === "users" ? "People" : "Admin Operations"}
+            subtitle={
+              activeTab === "users"
+                ? `${usersList.length} accounts in directory`
+                : "Reports, analytics, messages & confirmations"
+            }
+            actions={
+              <>
                 <button
-                  onClick={() => setShowCreateModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3.5 h-9 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
+                  onClick={() => {
+                    fetchUsers();
+                    fetchReports();
+                    fetchNotifications();
+                    fetchConfirmations();
+                    toast.success("Refreshed");
+                  }}
+                  aria-label="Refresh"
+                  className="h-9 w-9 rounded-xl border border-border bg-card hover:bg-accent text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <UserPlus className="h-4 w-4" />
-                  <span>Create User</span>
+                  <RefreshCw className="h-4 w-4" />
                 </button>
-              )}
-            </>
-          }
-        />
+                {activeTab === "users" && (
+                  <button
+                    onClick={() => setShowCreateModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3.5 h-9 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>Create User</span>
+                  </button>
+                )}
+              </>
+            }
+          />
+        </DashboardOverview>
 
         {/* Clean Non-Clipping Segmented Tabs */}
         <AppSegmentedTabs
@@ -482,7 +485,7 @@ function AdminDashboardContent() {
           <div className="space-y-3 text-left">
             {/* Compact Real Hierarchy Stats & View Mode Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <div className="directory-stats flex items-center gap-3 text-xs text-muted-foreground">
                 <span>
                   Active: <strong className="text-foreground">{usersList.filter((u) => u.isActive !== false).length}</strong>
                 </span>
@@ -517,7 +520,7 @@ function AdminDashboardContent() {
               /* Directory View */
               <div className="space-y-3">
                 {/* Search Bar + Single Filter Sheet Trigger */}
-                <div className="flex items-center gap-2">
+                <div className="directory-search flex items-center gap-2">
                   <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
@@ -664,7 +667,7 @@ function AdminDashboardContent() {
                   ) : (
                     <>
                       {/* Mobile Compact Directory Rows (< md) */}
-                      <div className="md:hidden divide-y divide-border/60">
+                      <div className="contact-rows md:hidden divide-y divide-border/60">
                         {usersList.map((u) => (
                           <div
                             key={u.id}
@@ -1091,7 +1094,7 @@ function AdminDashboardContent() {
             ) : (
             <>
               {/* Mobile Cards (Phone View: < md) */}
-              <div className="md:hidden space-y-3 p-3">
+              <div className="report-cards md:hidden space-y-3 p-3">
                 {reportsList.map((r) => (
                   <div
                     key={r.id}
@@ -1509,7 +1512,7 @@ function AdminDashboardContent() {
 
       {/* Modal: Review Confirmation Request */}
       {showConfirmModal && selectedConfirm && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
+        <div className="form-overlay fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto animate-fadeIn">
           <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,var(--sab))] sm:pb-6 border-t sm:border border-slate-200 dark:border-slate-800 text-left max-h-[92dvh] overflow-y-auto scroll-touch animate-sheetSlideUp sm:animate-modal sm:my-auto">
             <div className="sm:hidden h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 mb-3" />
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">

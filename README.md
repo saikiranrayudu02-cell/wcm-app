@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WCM Mission & Outreach
 
-## Getting Started
+Admins schedule meetings and coordinators submit verification, attendance and evaluation forms. Zone and state leaders review reports. The Next.js app uses PostgreSQL through Prisma, Better Auth and Supabase storage. Capacitor hosts the deployed web app on Android and iOS.
 
-First, run the development server:
+## Local development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node.js 22 or 24 and npm. From the project root, create a local configuration if one does not already exist.
+
+```sh
+cp -n .env.example .env
+npm ci
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Set DATABASE_URL and DIRECT_URL to a development PostgreSQL database and set BETTER_AUTH_SECRET to a unique random secret. Keep both app URLs on http://localhost:3000 for local development. Configure Supabase for uploads, Firebase for push notifications and OmniDimension for calling. Keep secrets out of version control.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For an **empty disposable development database only**, run `npx prisma db push` to create the schema. The migrations directory contains incremental changes and lacks an initial schema. Use a provisioned development account to sign in.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Run `npm run dev` and open [the login page](http://localhost:3000/login).
 
-## Learn More
+## Verification
 
-To learn more about Next.js, take a look at the following resources:
+- `npm test` runs local regression checks without writing to a database.
+- `npm run lint` checks the source with ESLint.
+- `npx prisma validate` validates the database schema.
+- `npm run build` regenerates Prisma Client and builds the web app.
+- `npm start` serves the production build locally.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Meeting days use Asia/Kolkata. Use formatDateIST for display and parseAuthoritativeDateIST for meeting dates. Store date-only values as YYYY-MM-DD.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Mobile
 
-## Deploy on Vercel
+The default server is https://wcm-app-six.vercel.app. To use another deployment, export its HTTPS origin in the shell before syncing. Capacitor reads this variable from the shell independently of Next.js.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```sh
+export CAPACITOR_SERVER_URL=https://staging.example.com
+npm run cap:sync
+npm run cap:open
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Replace the example origin with your deployment. For iOS use `npm run cap:sync:ios` and `npm run cap:open:ios` with Xcode installed. Android builds require the Android SDK and JDK 21. The APK script assumes Homebrew OpenJDK 21 on Apple Silicon. Run `unset CAPACITOR_SERVER_URL` and sync again to restore the default.
+
+See [workflow validation](docs/WCM_BUSINESS_WORKFLOW_VALIDATION.md) and the [deployment checklist](docs/WCM_PRODUCTION_READINESS_REPORT.md).

@@ -1,3 +1,4 @@
+import { formatDateIST } from "@/lib/date-ist";
 export type FormLifecycleStatus =
   | "PENDING"
   | "SUBMITTED"
@@ -224,7 +225,7 @@ export function createEmptyEvaluationForm(prefill?: Partial<EvaluationFormData>)
     coordinatorName: prefill?.coordinatorName || "",
     designation: prefill?.designation || "Coordinator",
     signature: prefill?.signature || "",
-    submissionDate: prefill?.submissionDate || new Date().toISOString().split("T")[0],
+    submissionDate: prefill?.submissionDate || formatDateIST(new Date()),
     images: prefill?.images || [],
     videos: prefill?.videos || [],
   };

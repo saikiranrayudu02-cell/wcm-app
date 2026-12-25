@@ -17,6 +17,7 @@ import { MonthlySummary } from "@/components/monthly-summary";
 import { CompletedVerificationsCalendar } from "@/components/completed-verifications-calendar";
 import { PullToRefresh } from "@/components/ui/pull-to-refresh";
 import { CardListSkeleton } from "@/components/ui/skeleton";
+import { DashboardOverview } from "@/components/ui/dashboard-overview";
 import { AppPageHeader, AppSegmentedTabs } from "@/components/ui/app-primitives";
 
 export default function CoordinatorDashboardPage() {
@@ -178,36 +179,46 @@ export default function CoordinatorDashboardPage() {
     return assignedMeetings.filter((m) => !m.meetingReport && !m.report && !m.meetingReportId);
   }, [assignedMeetings]);
 
+  const inReviewCount = reports.filter((r) => ["DRAFT", "SUBMITTED", "ZONE_LEADER_REVIEW", "STATE_LEADER_REVIEW", "ADMIN_REVIEW", "REQUEST_CHANGES"].includes(r.status)).length;
+  const approvedCount = reports.filter((r) => r.status === "APPROVED").length;
+
   return (
     <DashboardLayout>
       <PullToRefresh onRefresh={async () => { await Promise.all([fetchReports(), fetchAssignedMeetings(), fetchNotifications()]); }}>
-      <div className="space-y-3 text-left">
+      <div className="role-dashboard space-y-3 text-left">
         {/* Compact Operational Header */}
-        <AppPageHeader
-          title={username}
-          subtitle="Coordinator workspace"
-          actions={
-            <>
-              <button
-                onClick={() => router.push("/coordinator/received-meetings")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3 h-9 text-xs font-semibold text-white transition-colors cursor-pointer"
-              >
-                <Inbox className="h-3.5 w-3.5" />
-                <span>Received</span>
-              </button>
-              <button
-                onClick={() => router.push("/coordinator/confirmations")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-accent px-3 h-9 text-xs font-semibold text-foreground transition-colors cursor-pointer"
-              >
-                <CalendarCheck className="h-3.5 w-3.5 text-amber-500" />
-                <span className="hidden sm:inline">Confirmations</span>
-              </button>
-            </>
-          }
-        />
+        <DashboardOverview coordinator counts={[
+          assignedMeetings.length,
+          inReviewCount,
+          approvedCount,
+        ]}>
+          <AppPageHeader
+            title={username}
+            subtitle="Coordinator workspace"
+            actions={
+              <>
+                <button
+                  onClick={() => router.push("/coordinator/received-meetings")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-hover px-3 h-9 text-xs font-semibold text-white transition-colors cursor-pointer"
+                >
+                  <Inbox className="h-3.5 w-3.5" />
+                  <span>Received</span>
+                </button>
+                <button
+                  aria-label="Confirmations"
+                  onClick={() => router.push("/coordinator/confirmations")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-accent px-3 h-9 text-xs font-semibold text-foreground transition-colors cursor-pointer"
+                >
+                  <CalendarCheck className="h-3.5 w-3.5 text-amber-500" />
+                  <span className="hidden sm:inline">Confirmations</span>
+                </button>
+              </>
+            }
+          />
+        </DashboardOverview>
 
         {/* Compact 3-Metric Strip */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="meeting-stats hidden md:grid grid-cols-3 gap-2">
           <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
             <span className="text-[11px] font-medium text-muted-foreground block truncate">Assigned</span>
             <span className="text-lg font-semibold text-foreground">{assignedMeetings.length}</span>
@@ -215,13 +226,13 @@ export default function CoordinatorDashboardPage() {
           <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
             <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 block truncate">In Review</span>
             <span className="text-lg font-semibold text-amber-600 dark:text-amber-400">
-              {reports.filter((r) => ["DRAFT", "SUBMITTED", "ZONE_LEADER_REVIEW", "STATE_LEADER_REVIEW", "ADMIN_REVIEW", "REQUEST_CHANGES"].includes(r.status)).length}
+              {inReviewCount}
             </span>
           </div>
           <div className="px-3 py-2 rounded-xl bg-card border border-border/70">
             <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 block truncate">Approved</span>
             <span className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-              {reports.filter((r) => r.status === "APPROVED").length}
+              {approvedCount}
             </span>
           </div>
         </div>
@@ -315,7 +326,7 @@ export default function CoordinatorDashboardPage() {
                   return (
                     <div
                       key={r.id}
-                      className="rounded-2xl bg-card border border-border/70 p-3.5 space-y-3 shadow-2xs"
+                      className="meeting-item rounded-2xl bg-card border border-border/70 p-3.5 space-y-3 shadow-2xs"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
