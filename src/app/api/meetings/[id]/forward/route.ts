@@ -159,7 +159,7 @@ export async function POST(
 
     const updated = await prisma.$transaction(async (tx: any) => {
       const m = await tx.meeting.update({
-        where: { id: meetingId },
+        where: { id: meetingId, updatedAt:meeting.updatedAt, status:meeting.status },
         data: {
           currentAssigneeId: targetUser.id,
           currentAssigneeRole: targetUser.role,
@@ -245,6 +245,7 @@ export async function POST(
       },
     });
   } catch (error: any) {
+    if (error.code === "P2025") return NextResponse.json({error:"Assignment changed. Refresh first."},{status:409});
     console.error("POST forward error:", error);
     return NextResponse.json(
       { error: "Internal server error forwarding meeting" },

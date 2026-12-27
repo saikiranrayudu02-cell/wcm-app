@@ -15,6 +15,7 @@ export const authClient = createAuthClient({
     inferAdditionalFields({
       user: {
         role: { type: "string" },
+        isActive: { type: "boolean", input: false },
         state: { type: "string" },
         part: { type: "string" },
         zone: { type: "string" },

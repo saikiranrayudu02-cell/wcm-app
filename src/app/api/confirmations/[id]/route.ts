@@ -50,7 +50,7 @@ export async function PUT(
 
     // Update DB
     const updated = await prisma.meetingConfirmation.update({
-      where: { id },
+      where: { id, status: "PENDING" },
       data: {
         status: validatedData.status,
         adminFeedback: validatedData.adminFeedback || null,
@@ -74,6 +74,7 @@ export async function PUT(
       confirmation: updated,
     });
   } catch (err) {
+    if ((err as any)?.code === "P2025") return NextResponse.json({error:"Already reviewed"}, {status:409});
     console.error("PUT /api/confirmations/[id] error:", err);
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "Validation Error", details: err.issues }, { status: 400 });

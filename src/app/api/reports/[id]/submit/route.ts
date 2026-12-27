@@ -1,3 +1,4 @@
+import { reportState } from "@/lib/report-state";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
@@ -9,6 +10,7 @@ import {
   validateVerificationForSubmission,
 } from "@/lib/form-schemas";
 import {
+  lockDraft,
   assertCoordinatorCanEditReport,
   buildCanonicalIdentity,
   resolveMeetingReport,
@@ -173,6 +175,9 @@ export async function POST(
 
     await (prisma as any).$transaction(
       async (tx: any) => {
+        if (body.expectedVersion !== undefined && body.expectedVersion !== report.version)
+          throw new WorkflowError("Report has changed. Reload first.",409);
+        await lockDraft(tx,report,user);
         if (targetForms.includes("VERIFICATION") && report.verificationSheet) {
           const upd = await tx.verificationSheet.updateMany({
             where: {
@@ -257,9 +262,12 @@ export async function POST(
         await tx.meetingReport.update({
           where: { id: report.id },
           data: {
-            status: "SUBMITTED",
+            status: reportState([
+              targetForms.includes("VERIFICATION") ? "SUBMITTED" : report.verificationSheet?.status,
+              targetForms.includes("ATTENDANCE") ? "SUBMITTED" : report.attendanceRecord?.status,
+              targetForms.includes("EVALUATION") ? "SUBMITTED" : report.afterMeetingReport?.status,
+            ]),
             submittedAt: report.submittedAt || now,
-            version: report.version + 1,
           },
         });
       },

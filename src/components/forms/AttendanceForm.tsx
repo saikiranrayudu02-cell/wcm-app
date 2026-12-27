@@ -194,6 +194,7 @@ export function AttendanceForm({
   };
 
   const handleSave = async (submit: boolean) => {
+    if (saving || submitting) return;
     if (submit && !runValidation()) {
       setMode("edit");
       return;

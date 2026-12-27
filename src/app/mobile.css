@@ -1,6 +1,6 @@
 /* Authoritative APK visual & navigation system — applied universally across mobile, iPad, tablet, and desktop. */
 html {
-  --dock-clearance: calc(86px + var(--sab));
+  --dock-clearance: calc(76px + var(--sab));
 }
 html:has(.mobile-tabbar) {
   scroll-padding-bottom: var(--dock-clearance, 90px);
@@ -179,7 +179,7 @@ html body {
 
 /* Floating pill bottom navigation + dashboard hero & role tabs across all devices */
 .mobile-tabbar {
-  inset: auto calc(10px + var(--sar)) calc(9px + var(--sab)) calc(10px + var(--sal));
+  inset: auto calc(10px + var(--sar)) calc(2px + var(--sab)) calc(10px + var(--sal));
   margin-inline: auto;
   max-width: 560px;
   border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
@@ -478,4 +478,50 @@ html body {
 @keyframes icon-in {
   from { scale: .88; }
   to { scale: 1; }
+}
+
+@media screen and (max-width: 768px), (pointer: coarse) {
+  .meeting-workspace .document-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--card);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -5px 18px #10213d14;
+  }
+  .meeting-workspace .document-actions > div {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .meeting-workspace .document-actions button {
+    width: 100%;
+    justify-content: center;
+    padding: 6px;
+    height: auto;
+    min-height: 44px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .meeting-workspace .document-actions > button { min-height: 48px; }
+  .meeting-workspace :is(input, select, textarea, [data-field-key]) {
+    scroll-margin-block: calc(136px + var(--sat)) calc(135px + var(--dock-clearance));
+  }
+  .app-content:has(.document-actions) { padding-bottom: var(--dock-clearance); }
+  body:has(.meeting-workspace .document-actions) .app-content::after {
+    content: "";
+    position: fixed;
+    inset: auto 0 0;
+    height: var(--dock-clearance);
+    z-index: 25;
+    pointer-events: none;
+    background: var(--background);
+  }
+  @media (max-height: 500px) {
+    .meeting-workspace .document-actions, .meeting-workspace .ministry-document > nav { position: static; }
+    body:has(.meeting-workspace :is(input,textarea):focus) .mobile-tabbar { display: none; }
+    body:has(.meeting-workspace :is(input,textarea):focus) .app-content::after { display: none; }
+  }
 }

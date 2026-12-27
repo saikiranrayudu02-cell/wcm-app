@@ -1,5 +1,6 @@
 "use client";
 
+import { loadReportPages } from "@/lib/report-pages";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -72,47 +73,48 @@ export default function CoordinatorDashboardPage() {
       }));
   }, [reports]);
 
+  const requests = React.useRef({ reports: 0, meetings: 0, alerts: 0 });
   const fetchReports = async () => {
+    const seq = ++requests.current.reports;
     setReportsLoading(true);
     try {
-      const res = await fetch("/api/reports");
-      if (res.ok) {
-        const data = await res.json();
-        setReports(data);
-      }
+      const data = await loadReportPages();
+      if (seq === requests.current.reports) setReports(data);
     } catch (err) {
       console.error("Failed to fetch reports", err);
     } finally {
-      setReportsLoading(false);
+      if (seq === requests.current.reports) setReportsLoading(false);
     }
   };
 
   const fetchAssignedMeetings = async () => {
+    const seq = ++requests.current.meetings;
     setMeetingsLoading(true);
     try {
       const res = await fetch("/api/meetings");
       if (res.ok) {
         const data = await res.json();
-        setAssignedMeetings(Array.isArray(data) ? data : data.meetings || []);
+        if (seq === requests.current.meetings) setAssignedMeetings(Array.isArray(data) ? data : data.meetings || []);
       }
     } catch (err) {
       console.error("Failed to fetch assigned meetings", err);
     } finally {
-      setMeetingsLoading(false);
+      if (seq === requests.current.meetings) setMeetingsLoading(false);
     }
   };
 
   const fetchNotifications = async () => {
+    const seq = ++requests.current.alerts;
     try {
       const res = await fetch("/api/notifications");
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data);
+        if (seq === requests.current.alerts) setNotifications(data);
       }
     } catch (err) {
       console.error("Failed to load notifications", err);
     } finally {
-      setNotifsLoading(false);
+      if (seq === requests.current.alerts) setNotifsLoading(false);
     }
   };
 
@@ -175,11 +177,14 @@ export default function CoordinatorDashboardPage() {
     });
   }, [reports]);
 
+  const activeMeetings = React.useMemo(() => assignedMeetings.filter(
+    (m) => !["CANCELLED", "COMPLETED"].includes(m.status)
+  ), [assignedMeetings]);
   const pendingAssignedMeetings = React.useMemo(() => {
-    return assignedMeetings.filter((m) => !m.meetingReport && !m.report && !m.meetingReportId);
-  }, [assignedMeetings]);
+    return activeMeetings.filter((m) => m.status !== "ON_HOLD" && !m.meetingReport && !m.report && !m.meetingReportId);
+  }, [activeMeetings]);
 
-  const inReviewCount = reports.filter((r) => ["DRAFT", "SUBMITTED", "ZONE_LEADER_REVIEW", "STATE_LEADER_REVIEW", "ADMIN_REVIEW", "REQUEST_CHANGES"].includes(r.status)).length;
+  const inReviewCount = reports.filter((r) => ["SUBMITTED", "ZONE_LEADER_REVIEW", "STATE_LEADER_REVIEW", "ADMIN_REVIEW"].includes(r.status)).length;
   const approvedCount = reports.filter((r) => r.status === "APPROVED").length;
 
   return (
@@ -188,7 +193,7 @@ export default function CoordinatorDashboardPage() {
       <div className="role-dashboard space-y-3 text-left">
         {/* Compact Operational Header */}
         <DashboardOverview coordinator counts={[
-          assignedMeetings.length,
+          activeMeetings.length,
           inReviewCount,
           approvedCount,
         ]}>

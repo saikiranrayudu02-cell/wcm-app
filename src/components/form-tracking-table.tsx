@@ -170,6 +170,7 @@ export function FormTrackingTable({
                   <div>
                     <span className="font-mono text-xs font-black text-primary">
                       {r.meetingReferenceId || r.reportId}
+                      {r.rawStatus === "DRAFT" && [r.verificationStatus, r.attendanceStatus, r.evaluationStatus].includes("COMPLETED") && <FormStatusBadge status="IN_PROGRESS" size="sm" />}
                     </span>
                     <h4 className="text-sm font-bold text-foreground mt-0.5">
                       {r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}
@@ -253,7 +254,8 @@ export function FormTrackingTable({
                     className="hover:bg-accent/30 transition-colors cursor-pointer"
                   >
                     <td className="px-5 py-4">
-                      <div className="font-mono text-xs font-black text-primary">{r.meetingReferenceId || r.reportId}</div>
+                      <div className="font-mono text-xs font-black text-primary">{r.meetingReferenceId || r.reportId}
+                      {r.rawStatus === "DRAFT" && [r.verificationStatus, r.attendanceStatus, r.evaluationStatus].includes("COMPLETED") && <FormStatusBadge status="IN_PROGRESS" size="sm" />}</div>
                       <div className="text-xs font-bold text-foreground mt-0.5">{r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}</div>
                     </td>
                     <td className="px-5 py-4">

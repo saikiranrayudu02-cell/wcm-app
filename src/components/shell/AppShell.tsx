@@ -1,5 +1,6 @@
 "use client";
 
+import { canLeaveForm } from "@/lib/leave-form";
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -61,6 +62,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
   const [loading, setLoading] = useState(!user);
   const [extraUnread, setExtraUnread] = useState(0);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -131,7 +133,8 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
 
     const checkSession = async () => {
       try {
-        const { data: session } = await authClient.getSession();
+        const { data: session, error } = await authClient.getSession();
+        if (error && error.status !== 401) throw error;
         if (!isMounted) return;
         if (!session) {
           lastSessionVerifiedAt = 0;
@@ -144,7 +147,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
           setUser(session.user);
         }
       } catch (err) {
-        console.warn("Session check error:", err);
+        if (isMounted) setSessionError(true);
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -166,6 +169,16 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
     };
   }, [user?.id]);
 
+  useEffect(() => {
+    if (!user || loading) return;
+    try {
+      if (sessionStorage.getItem("wcm:welcome") === "1") {
+        sessionStorage.removeItem("wcm:welcome");
+        toast.success("Signed in successfully");
+      }
+    } catch { /* No welcome message when storage is unavailable. */ }
+  }, [user, loading]);
+
   const handleLogout = async () => {
     if (isLoggingOut) return;
     try {
@@ -179,8 +192,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
       lastSessionVerifiedAt = 0;
       setUser(null);
       setShowLogoutConfirmModal(false);
-      router.replace("/login");
-      router.refresh();
+      window.location.replace("/login");
     } catch {
       toast.error("Logout failed. Please check your connection and try again.");
     } finally {
@@ -188,7 +200,13 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
     }
   };
 
-  if (loading) {
+  if (sessionError) return (
+    <main className="grid min-h-dvh place-content-center gap-4 text-center">
+      <p>Could not verify your session. Check your connection.</p>
+      <button type="button" onClick={() => location.reload()}>Retry</button>
+    </main>
+  );
+  if (loading || !user) {
     return (
       <div className="min-h-dvh bg-background p-4 md:p-8 max-w-7xl mx-auto">
         <PageSkeleton />
@@ -225,7 +243,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
         user={user}
         isStandalone={isStandalone}
         onInstallApp={installApp}
-        onOpenProfile={() => router.push("/profile")}
+        onOpenProfile={() => { if (canLeaveForm()) router.push("/profile"); }}
         onOpenLogout={() => setShowLogoutConfirmModal(true)}
       />
 
@@ -243,12 +261,12 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
               title={pageTitle}
               roleLabel={formatRoleBadge(role)}
               isRootHome={isRootHome}
-              onBack={() => router.back()}
+              onBack={() => { if (canLeaveForm()) router.back(); }}
               onOpenDrawer={() => setMobileOpen(true)}
               unreadCount={unreadCount}
               onToggleNotifications={() => setShowNotifDropdown((v) => !v)}
               user={user}
-              onOpenProfile={() => router.push("/profile")}
+              onOpenProfile={() => { if (canLeaveForm()) router.push("/profile"); }}
             />
           </div>
         </header>

@@ -111,6 +111,7 @@ export function resolveTrustedOrigins(
 export const auth = betterAuth({
   baseURL: defaultBaseURL,
   secret: authSecret,
+  session: { expiresIn: 30 * 86400, updateAge: 86400 },
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),

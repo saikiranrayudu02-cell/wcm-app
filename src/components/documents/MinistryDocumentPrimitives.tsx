@@ -746,6 +746,7 @@ export function DocumentActionBar({
   mode,
   saving,
   submitting,
+  blocked,
   onSaveDraft,
   onPreview,
   onBackToEdit,
@@ -756,6 +757,7 @@ export function DocumentActionBar({
   mode: DocumentMode;
   saving?: boolean;
   submitting?: boolean;
+  blocked?: boolean;
   onSaveDraft?: () => void;
   onPreview?: () => void;
   onBackToEdit?: () => void;
@@ -764,10 +766,11 @@ export function DocumentActionBar({
   canEdit?: boolean;
 }) {
   if (!canEdit || mode === "submitted") return null;
-  const busy = Boolean(saving || submitting);
+  const busy = Boolean(saving || submitting || blocked);
 
   return (
     <div className="document-actions sticky bottom-[calc(5.25rem+var(--sab,0px))] z-[35] px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[#FCFBF8]/95 dark:bg-[#14171D]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+      {blocked && <p role="status" className="w-full text-center text-xs font-medium">Finish uploads or dismiss failed files to continue.</p>}
       {mode === "edit" ? (
         <>
           <div className="flex items-center gap-2">

@@ -527,10 +527,480 @@ img, svg, video, canvas {
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
 }
 
-/* Ensure Sonner toast notifications never collide with Android status bar */
+/* ================================================================
+   WCM Premium Soft Native Notification System (Light & Dark)
+   ================================================================ */
+:root {
+  --wcm-toast-shadow:
+    0 4px 12px rgba(15, 23, 42, 0.06),
+    0 1px 3px rgba(15, 23, 42, 0.04);
+
+  --wcm-toast-success-bg: #ecfdf3;
+  --wcm-toast-success-border: #bbf7d0;
+  --wcm-toast-success-icon-bg: #16a34a;
+  --wcm-toast-success-text: #14532d;
+  --wcm-toast-success-desc: rgba(20, 83, 45, 0.8);
+  --wcm-toast-success-progress: #22c55e;
+  --wcm-toast-success-btn-bg: rgba(22, 163, 74, 0.14);
+
+  --wcm-toast-error-bg: #fff1f2;
+  --wcm-toast-error-border: #fecdd3;
+  --wcm-toast-error-icon-bg: #dc2626;
+  --wcm-toast-error-text: #881337;
+  --wcm-toast-error-desc: rgba(136, 19, 55, 0.8);
+  --wcm-toast-error-progress: #ef4444;
+  --wcm-toast-error-btn-bg: rgba(220, 38, 38, 0.14);
+
+  --wcm-toast-warning-bg: #fffbeb;
+  --wcm-toast-warning-border: #fde68a;
+  --wcm-toast-warning-icon-bg: #d97706;
+  --wcm-toast-warning-text: #78350f;
+  --wcm-toast-warning-desc: rgba(120, 53, 15, 0.8);
+  --wcm-toast-warning-progress: #f59e0b;
+  --wcm-toast-warning-btn-bg: rgba(217, 119, 6, 0.14);
+
+  --wcm-toast-info-bg: #eff6ff;
+  --wcm-toast-info-border: #bfdbfe;
+  --wcm-toast-info-icon-bg: #2563eb;
+  --wcm-toast-info-text: #1e3a8a;
+  --wcm-toast-info-desc: rgba(30, 58, 138, 0.8);
+  --wcm-toast-info-progress: #3b82f6;
+  --wcm-toast-info-btn-bg: rgba(37, 99, 235, 0.14);
+}
+
+.dark {
+  --wcm-toast-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.28),
+    0 1px 4px rgba(0, 0, 0, 0.2);
+
+  --wcm-toast-success-bg: #0f2418;
+  --wcm-toast-success-border: rgba(34, 197, 94, 0.34);
+  --wcm-toast-success-icon-bg: #16a34a;
+  --wcm-toast-success-text: #dcfce7;
+  --wcm-toast-success-desc: rgba(220, 252, 231, 0.78);
+  --wcm-toast-success-progress: #4ade80;
+  --wcm-toast-success-btn-bg: rgba(34, 197, 94, 0.2);
+
+  --wcm-toast-error-bg: #2b1217;
+  --wcm-toast-error-border: rgba(239, 68, 68, 0.36);
+  --wcm-toast-error-icon-bg: #dc2626;
+  --wcm-toast-error-text: #ffe4e6;
+  --wcm-toast-error-desc: rgba(255, 228, 230, 0.78);
+  --wcm-toast-error-progress: #f87171;
+  --wcm-toast-error-btn-bg: rgba(239, 68, 68, 0.22);
+
+  --wcm-toast-warning-bg: #291d0b;
+  --wcm-toast-warning-border: rgba(245, 158, 11, 0.36);
+  --wcm-toast-warning-icon-bg: #d97706;
+  --wcm-toast-warning-text: #fef3c7;
+  --wcm-toast-warning-desc: rgba(254, 243, 199, 0.78);
+  --wcm-toast-warning-progress: #fbbf24;
+  --wcm-toast-warning-btn-bg: rgba(245, 158, 11, 0.22);
+
+  --wcm-toast-info-bg: #101e35;
+  --wcm-toast-info-border: rgba(59, 130, 246, 0.36);
+  --wcm-toast-info-icon-bg: #2563eb;
+  --wcm-toast-info-text: #dbeafe;
+  --wcm-toast-info-desc: rgba(219, 234, 254, 0.78);
+  --wcm-toast-info-progress: #60a5fa;
+  --wcm-toast-info-btn-bg: rgba(59, 130, 246, 0.22);
+}
+
+/* Keep Sonner container centered at top below safe area and completely non-blocking */
 [data-sonner-toaster] {
-  top: max(16px, calc(12px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)))) !important;
-  bottom: max(16px, calc(12px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)))) !important;
+  top: max(12px, calc(10px + max(env(safe-area-inset-top, 0px), var(--sat, 0px), var(--safe-area-inset-top, 0px)))) !important;
+  bottom: auto !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  width: min(calc(100vw - 32px - var(--sal, 0px) - var(--sar, 0px)), 400px) !important;
+  max-width: 400px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  z-index: 9999 !important;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif !important;
+}
+
+/* Outer Sonner <li> remains transparent so Sonner's own swipe/positioning transforms work untouched */
+[data-sonner-toaster] [data-sonner-toast] {
+  width: 100% !important;
+  max-width: 400px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  pointer-events: none !important;
+}
+
+/* Inner soft native notification card */
+.wcm-toast-card {
+  position: relative;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 16px;
+  border: 1px solid var(--wcm-toast-info-border);
+  background: var(--wcm-toast-info-bg);
+  color: var(--wcm-toast-info-text);
+  box-shadow: var(--wcm-toast-shadow);
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease;
+  will-change: transform, opacity;
+  animation: wcm-toast-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wcm-toast-card--success {
+  background: var(--wcm-toast-success-bg);
+  border-color: var(--wcm-toast-success-border);
+  color: var(--wcm-toast-success-text);
+}
+
+.wcm-toast-card--error {
+  background: var(--wcm-toast-error-bg);
+  border-color: var(--wcm-toast-error-border);
+  color: var(--wcm-toast-error-text);
+}
+
+.wcm-toast-card--warning {
+  background: var(--wcm-toast-warning-bg);
+  border-color: var(--wcm-toast-warning-border);
+  color: var(--wcm-toast-warning-text);
+}
+
+.wcm-toast-card--info {
+  background: var(--wcm-toast-info-bg);
+  border-color: var(--wcm-toast-info-border);
+  color: var(--wcm-toast-info-text);
+}
+
+/* Exit animation runs on inner card so Sonner's outer transforms stay intact */
+[data-sonner-toaster] [data-sonner-toast][data-removed="true"] .wcm-toast-card {
+  animation: wcm-toast-exit 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.wcm-toast-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 54px;
+}
+
+.wcm-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: #ffffff;
+  animation: wcm-toast-icon-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: background-color 220ms ease;
+}
+
+.wcm-toast-icon--success { background: var(--wcm-toast-success-icon-bg); }
+.wcm-toast-icon--error { background: var(--wcm-toast-error-icon-bg); }
+.wcm-toast-icon--warning { background: var(--wcm-toast-warning-icon-bg); }
+.wcm-toast-icon--info { background: var(--wcm-toast-info-icon-bg); }
+
+.wcm-toast-check-path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  animation: wcm-toast-check-draw 300ms cubic-bezier(0.22, 1, 0.36, 1) 70ms forwards;
+}
+
+.wcm-toast-spinner {
+  animation: wcm-toast-spin 0.85s linear infinite;
+}
+
+.wcm-toast-upload-icon {
+  animation: wcm-toast-upload 1.3s ease-in-out infinite;
+}
+
+.wcm-toast-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wcm-toast-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.wcm-toast-description {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.wcm-toast-card--success .wcm-toast-description { color: var(--wcm-toast-success-desc); }
+.wcm-toast-card--error .wcm-toast-description { color: var(--wcm-toast-error-desc); }
+.wcm-toast-card--warning .wcm-toast-description { color: var(--wcm-toast-warning-desc); }
+.wcm-toast-card--info .wcm-toast-description { color: var(--wcm-toast-info-desc); }
+
+/* Re-enable pointer events strictly on interactive controls */
+.wcm-toast-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.wcm-toast-actions :is(button, a, [data-button], [data-cancel], [data-close-button]),
+[data-sonner-toaster] [data-sonner-toast] :is([data-button], [data-cancel], [data-close-button]) {
+  pointer-events: auto !important;
+}
+
+.wcm-toast-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.wcm-toast-btn:active { opacity: 0.78; }
+
+.wcm-toast-card--success .wcm-toast-btn--action {
+  background: var(--wcm-toast-success-btn-bg);
+  color: var(--wcm-toast-success-text);
+}
+.wcm-toast-card--error .wcm-toast-btn--action {
+  background: var(--wcm-toast-error-btn-bg);
+  color: var(--wcm-toast-error-text);
+}
+.wcm-toast-card--warning .wcm-toast-btn--action {
+  background: var(--wcm-toast-warning-btn-bg);
+  color: var(--wcm-toast-warning-text);
+}
+.wcm-toast-card--info .wcm-toast-btn--action {
+  background: var(--wcm-toast-info-btn-bg);
+  color: var(--wcm-toast-info-text);
+}
+
+.wcm-toast-btn--cancel {
+  background: transparent;
+  color: currentColor;
+  opacity: 0.76;
+}
+
+.wcm-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: currentColor;
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.wcm-toast-close:hover { opacity: 1; }
+
+/* Bottom 2px synchronized progress indicator */
+.wcm-toast-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.dark .wcm-toast-progress-track {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.wcm-toast-progress-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(1);
+  will-change: transform;
+  animation: wcm-toast-progress var(--wcm-toast-duration, 2000ms) linear forwards;
+}
+
+.wcm-toast-progress-indeterminate {
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  will-change: transform;
+  animation: wcm-toast-indeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.wcm-toast-card[data-paused="true"] .wcm-toast-progress-fill,
+.wcm-toast-card[data-paused="true"] .wcm-toast-progress-indeterminate {
+  animation-play-state: paused;
+}
+
+.wcm-toast-card--success .wcm-toast-progress-fill,
+.wcm-toast-card--success .wcm-toast-progress-indeterminate {
+  background: var(--wcm-toast-success-progress);
+}
+.wcm-toast-card--error .wcm-toast-progress-fill,
+.wcm-toast-card--error .wcm-toast-progress-indeterminate {
+  background: var(--wcm-toast-error-progress);
+}
+.wcm-toast-card--warning .wcm-toast-progress-fill,
+.wcm-toast-card--warning .wcm-toast-progress-indeterminate {
+  background: var(--wcm-toast-warning-progress);
+}
+.wcm-toast-card--info .wcm-toast-progress-fill,
+.wcm-toast-card--info .wcm-toast-progress-indeterminate {
+  background: var(--wcm-toast-info-progress);
+}
+
+/* Fallback styling for any raw non-custom Sonner toast */
+[data-sonner-toaster] [data-sonner-toast]:not(.wcm-toast-outer) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 14px !important;
+  border-radius: 16px;
+  border: 1px solid var(--wcm-toast-info-border) !important;
+  background: var(--wcm-toast-info-bg) !important;
+  color: var(--wcm-toast-info-text) !important;
+  box-shadow: var(--wcm-toast-shadow) !important;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+[data-sonner-toaster] [data-sonner-toast]:not(.wcm-toast-outer)[data-type="success"] {
+  background: var(--wcm-toast-success-bg) !important;
+  border-color: var(--wcm-toast-success-border) !important;
+  color: var(--wcm-toast-success-text) !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast]:not(.wcm-toast-outer)[data-type="error"] {
+  background: var(--wcm-toast-error-bg) !important;
+  border-color: var(--wcm-toast-error-border) !important;
+  color: var(--wcm-toast-error-text) !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast]:not(.wcm-toast-outer)[data-type="warning"] {
+  background: var(--wcm-toast-warning-bg) !important;
+  border-color: var(--wcm-toast-warning-border) !important;
+  color: var(--wcm-toast-warning-text) !important;
+}
+
+@keyframes wcm-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wcm-toast-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+
+@keyframes wcm-toast-icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes wcm-toast-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes wcm-toast-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wcm-toast-upload {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-1.5px);
+    opacity: 0.78;
+  }
+}
+
+@keyframes wcm-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes wcm-toast-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wcm-toast-card,
+  [data-sonner-toaster] [data-sonner-toast][data-removed="true"] .wcm-toast-card,
+  .wcm-toast-icon,
+  .wcm-toast-upload-icon,
+  .wcm-toast-progress-indeterminate {
+    animation: none !important;
+  }
+  .wcm-toast-check-path {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .wcm-toast-progress-fill {
+    animation: none !important;
+    transform: scaleX(1) !important;
+    opacity: 0.55;
+  }
 }
 
 /* Prevent auto-zoom on mobile & iPad Safari */

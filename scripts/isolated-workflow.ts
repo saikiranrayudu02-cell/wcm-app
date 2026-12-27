@@ -1,3 +1,4 @@
+import { mediaInventory } from "../src/lib/media-inventory";
 import { recordCall } from "../src/lib/call-state";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -86,6 +87,24 @@ async function run() {
   await save(await load(), []);
   assert.equal(await prisma.verificationMedia.count({ where: { storagePath: path } }), 0);
   assert.equal(await prisma.storedMedia.count({ where: { storagePath: path } }), 1);
+  const archived = await prisma.$queryRaw<{n:number}[]>`
+    SELECT count(*)::int AS n FROM recovery_records WHERE source_table='verification_media'
+      AND snapshot->>'storage_path'=${path}`;
+  assert.equal(archived[0].n,1);
+  const draftPath = "verification-images/draft_"+user.id+"/expired";
+  await prisma.storedMedia.create({data:{storagePath:draftPath,fileName:name,
+    fileSize:1,mimeType:"image/jpeg",data:Buffer.from("x"),createdAt:new Date(0)}});
+  const inventory = await mediaInventory();
+  assert.ok(inventory.agedDrafts >= 1 && inventory.unlinked >= 2);
+  assert.equal(inventory.deleted,0);
+  assert.equal(await prisma.storedMedia.count({where:{storagePath:draftPath}}),1);
+  const before = await load();
+  await assert.rejects(prisma.$transaction(async transaction => {
+    await saveVerificationForm({transaction,user:user as any,report:before,vData:{arrangedByName:name}});
+    throw new Error("rollback second section");
+  }), /rollback second section/);
+  assert.equal((await load()).version,before.version);
+  assert.equal(await prisma.meetingPerson.count({where:{name}}),0);
   const sheet = updated.verificationSheet.id;
   const attempt = await prisma.callAttempt.create({
     data: {

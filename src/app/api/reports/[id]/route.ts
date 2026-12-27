@@ -11,6 +11,7 @@ import {
   resolveAuthoritativeCoordinator,
   resolveMeetingDisplayTitle,
   resolveMeetingReport,
+  lockDraft,
   saveAttendanceForm,
   saveEvaluationForm,
   saveVerificationForm,
@@ -150,41 +151,51 @@ export async function PUT(
     }
     const { title, verification: vData, attendance: aData, report: rData } = body;
 
-    if (title && typeof title === "string" && title.trim()) {
-      await prisma.meetingReport.update({
-        where: { id: report.id },
-        data: { title: title.trim() },
-      });
-    }
+    if (body.expectedVersion !== undefined && body.expectedVersion !== report.version)
+      return NextResponse.json({error:"Report changed. Reload before saving."},{status:409});
+    await prisma.$transaction(async tx => {
+      if (title && typeof title === "string" && title.trim()) {
+        await lockDraft(tx,report,user);
+        await tx.meetingReport.update({
+          where: { id: report.id },
+          data: { title: title.trim() },
+        });
+        report.version++;
+      }
 
-    if (vData) {
-      await saveVerificationForm({
-        report,
-        user,
-        vData,
-        mediaList: normalizeVerificationMediaPayload(vData),
-        submit: false,
-      });
-    }
+      if (vData) {
+        await saveVerificationForm({
+          report,
+          user,
+          vData,
+          mediaList: normalizeVerificationMediaPayload(vData),
+          transaction:tx, submit: false,
+        });
+        report.version++;
+      }
 
-    if (aData) {
-      await saveAttendanceForm({
-        report,
-        user,
-        aData,
-        submit: false,
-      });
-    }
+      if (aData) {
+        await saveAttendanceForm({
+          report,
+          user,
+          aData,
+          transaction:tx, submit: false,
+        });
+        report.version++;
+      }
 
-    if (rData) {
-      await saveEvaluationForm({
-        report,
-        user,
-        rData,
-        mediaList: normalizeEvaluationMediaPayload(rData),
-        submit: false,
-      });
-    }
+      if (rData) {
+        await saveEvaluationForm({
+          report,
+          user,
+          rData,
+          mediaList: normalizeEvaluationMediaPayload(rData),
+          transaction:tx, submit: false,
+        });
+        report.version++;
+      }
+
+    }, {timeout:20000});
 
     return NextResponse.json({
       message: "Form saved successfully",
@@ -229,12 +240,32 @@ export async function DELETE(
       );
     }
 
-    await prisma.meetingReport.delete({
-      where: { id: report.id },
+    const deleted = await prisma.$transaction(async tx => {
+      // Do not permit destructive draft removal on a partially migrated installation.
+      const [state] = await tx.$queryRaw<{ready:boolean}[]>`
+        SELECT count(*)=9 AS ready FROM pg_trigger WHERE tgname='archive_deleted'
+          AND tgenabled IN ('O','A') AND tgrelid IN (
+            'public.meeting_reports'::regclass,'public.verification_sheets'::regclass,
+            'public.attendance_records'::regclass,'public.after_meeting_reports'::regclass,
+            'public.verification_media'::regclass,'public.evaluation_media'::regclass,
+            'public.reviewer_comments'::regclass,'public.report_audit_logs'::regclass,
+            'public.call_attempts'::regclass)`;
+      if (!state.ready) throw new WorkflowError("Recovery migration required before deletion",503);
+      return tx.meetingReport.deleteMany({
+        where: { id:report.id, version:report.version, status:"DRAFT", submittedAt:null,
+          reviewerComments:{none:{}}, callAttempts:{none:{}},
+          AND:[
+            {OR:[{verificationSheet:null},{verificationSheet:{status:"PENDING"}}]},
+            {OR:[{attendanceRecord:null},{attendanceRecord:{status:"PENDING"}}]},
+            {OR:[{afterMeetingReport:null},{afterMeetingReport:{status:"PENDING"}}]},
+          ] },
+      });
     });
+    if (!deleted.count) return NextResponse.json({error:"Draft changed. Refresh first."},{status:409});
 
     return NextResponse.json({ message: "Unsubmitted draft report deleted by Admin" });
   } catch (err) {
+    if (err instanceof WorkflowError) return NextResponse.json({error:err.message},{status:err.status});
     console.error("DELETE /api/reports/[id] error:", err);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }

@@ -5,7 +5,7 @@
       "schedule": "30 2 * * *"
     },
     {
-      "path": "/api/cron/media-cleanup",
+      "path": "/api/cron/media-cleanup?dryRun=true",
       "schedule": "0 3 * * *"
     }
   ]

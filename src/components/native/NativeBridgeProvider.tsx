@@ -1,5 +1,6 @@
 "use client";
 
+import { canLeaveForm } from "@/lib/leave-form";
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { WifiOff } from "lucide-react";
@@ -32,14 +33,14 @@ export function NativeBridgeProvider({
 
     requestAndRegisterNativePush({
       userRole: user.role,
-      onNavigate: (route) => router.push(route),
+      onNavigate: (route) => { if (canLeaveForm()) router.push(route); },
       onRefresh: onRefreshNotifications,
       promptIfNeeded: true,
     }).catch(() => {});
 
     const pending = consumePendingNotificationRoute();
     if (pending) {
-      router.push(pending);
+      if (canLeaveForm()) router.push(pending);
     }
   }, [user?.id, user?.role, router, onRefreshNotifications]);
 
@@ -113,7 +114,7 @@ export function NativeBridgeProvider({
         onRefreshNotifications();
         const pending = consumePendingNotificationRoute();
         if (pending) {
-          router.push(pending);
+          if (canLeaveForm()) router.push(pending);
         }
       }
     })
@@ -131,6 +132,7 @@ export function NativeBridgeProvider({
       // Priority 2: Navigate back from inner pages instead of exiting app
       const home = getRoleHomeRoute(user?.role);
       if (pathname !== home && pathname !== "/login") {
+        if (!canLeaveForm()) return;
         if (canGoBack || window.history.length > 1) {
           router.back();
         } else {

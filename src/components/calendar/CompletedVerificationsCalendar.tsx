@@ -52,7 +52,7 @@ export function CompletedVerificationsCalendar({
     const refresh = () => {
       const next = getTodayISTKey();
       if (next === todayKey) return;
-      if (mobileSelectedDateKey === todayKey && !selectedDateKey) {
+      if (mobileSelectedDateKey === todayKey && !selectedDateKey && currentDate.getFullYear() === Number(todayKey.slice(0,4)) && currentDate.getMonth()+1 === Number(todayKey.slice(5,7))) {
         setMobileSelectedDateKey(next);
         setCurrentDate(new Date(next+"T12:00:00"));
       }
@@ -61,7 +61,7 @@ export function CompletedVerificationsCalendar({
     const timer = setInterval(refresh, 30000);
     document.addEventListener("visibilitychange", refresh);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [todayKey, mobileSelectedDateKey, selectedDateKey]);
+  }, [todayKey, mobileSelectedDateKey, selectedDateKey, currentDate]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -292,8 +292,11 @@ export function CompletedVerificationsCalendar({
   }, [year, month]);
 
   function navigate(direction: number) {
-    if (viewMode === "month") {
-      setCurrentDate(new Date(year, month + direction, 1));
+    if (viewMode !== "week") {
+      const next = new Date(year, month + direction, 1, 12);
+      setSelectedDateKey(null);
+      setMobileSelectedDateKey(`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,"0")}-01`);
+      setCurrentDate(next);
       return;
     }
     const anchor = new Date((selectedDateKey || mobileSelectedDateKey || todayKey)+"T12:00:00");

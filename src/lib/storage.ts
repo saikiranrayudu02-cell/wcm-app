@@ -166,18 +166,6 @@ export function resolveMediaMimeType(
   }
 }
 
-export async function deleteFromStorage(storagePath: string): Promise<boolean> {
-  try {
-    const res = await prisma.storedMedia.deleteMany({
-      where: { storagePath },
-    });
-    return res.count > 0;
-  } catch (err) {
-    console.warn("deleteFromStorage failed:", err);
-    return false;
-  }
-}
-
 export async function buildRangeMediaResponse(
   request: Request,
   media: {id:string; fileSize:number},

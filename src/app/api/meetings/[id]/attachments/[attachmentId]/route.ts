@@ -59,22 +59,22 @@ export async function GET(
 
     const stored = await (prisma as any).storedMedia.findUnique({
       where: { storagePath: attachment.storagePath },
-      select: { data: true, mimeType: true, fileName: true },
+      select: { id:true, fileSize:true, mimeType: true, fileName: true },
     });
 
-    if (!stored || !stored.data) {
+    if (!stored) {
       return NextResponse.json({ error: "Attachment file content not found" }, { status: 404 });
     }
 
-    const bytes = Buffer.isBuffer(stored.data) ? stored.data : Buffer.from(stored.data);
+
     const { searchParams } = new URL(request.url);
     const download = searchParams.get("download") === "1";
 
-    return buildRangeMediaResponse(request, bytes, {
+    return await buildRangeMediaResponse(request, stored, {
       fileName: attachment.fileName,
       mimeType: stored.mimeType || attachment.mimeType,
       download,
-      cacheControl: "private, max-age=3600",
+      cacheControl: "private, no-store",
     });
   } catch (err) {
     console.error("GET /api/meetings/[id]/attachments/[attachmentId] error:", err);

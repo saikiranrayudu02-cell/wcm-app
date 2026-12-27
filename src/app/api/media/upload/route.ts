@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import {
   validateMediaUpload,
   uploadToStorage,
-  deleteFromStorage,
   resolveMediaMimeType,
 } from "@/lib/storage";
 import { isStoragePathReferenced } from "@/lib/media-auth";
@@ -203,8 +202,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const deleted = await deleteFromStorage(storagePath);
-    return NextResponse.json({ success: deleted });
+    return NextResponse.json({ success: true, retained: true, deleted: false });
   } catch (err: any) {
     console.error("DELETE /api/media/upload error:", err);
     return NextResponse.json({ error: "Failed to delete media from storage" }, { status: 500 });

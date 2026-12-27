@@ -766,3 +766,14 @@ model PendingMediaCleanup {
 
 
 
+
+// Managed by the database so cascade deletes are covered as well.
+model RecoveryRecord {
+  id BigInt @id @default(autoincrement())
+  sourceTable String @map("source_table")
+  sourceId String @map("source_id")
+  snapshot Json
+  archivedAt DateTime @default(now()) @map("archived_at")
+  @@index([sourceTable, sourceId])
+  @@map("recovery_records")
+}

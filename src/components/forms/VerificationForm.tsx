@@ -161,6 +161,8 @@ export function VerificationForm({
     workersLeaders?: "";
   }>({});
   const [mode, setMode] = useState<DocumentMode>(() => (canEdit ? "edit" : "submitted"));
+  const [photoBlocked, setPhotoBlocked] = useState(false);
+  const mediaBlocked = photoBlocked;
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -273,6 +275,7 @@ export function VerificationForm({
   };
 
   const handleSave = async (submit: boolean) => {
+    if (saving || submitting || mediaBlocked) return;
     if (submit && !runValidation()) {
       setMode("edit");
       return;
@@ -350,6 +353,7 @@ export function VerificationForm({
         <DocumentActionBar
           mode={mode}
           canEdit={canEdit}
+          blocked={mediaBlocked}
           saving={saving}
           submitting={submitting}
           onSaveDraft={() => handleSave(false)}
@@ -659,7 +663,7 @@ export function VerificationForm({
       {/* Section 06 — Photographic Evidence */}
       <DocumentSection id="v-sec-06" number="06" title="Photographic Evidence" subtitle="1–5 Photographs">
         <div data-field-key="images">
-          <DocumentMediaGallery
+          <DocumentMediaGallery onBlocked={setPhotoBlocked}
             images={form.images}
             onChange={(imgs) => updateField("images", imgs)}
             category="VERIFICATION_IMAGE"

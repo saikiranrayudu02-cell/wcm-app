@@ -165,8 +165,7 @@ export default function ProfilePage() {
       setAuthUser(null);
       toast.success("Successfully signed out");
       setShowLogoutConfirm(false);
-      router.replace("/login");
-      router.refresh();
+      window.location.replace("/login");
     } catch {
       toast.error("Sign out failed. Please try again.");
     } finally {

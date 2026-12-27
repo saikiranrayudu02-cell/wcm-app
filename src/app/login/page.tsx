@@ -2,13 +2,24 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+
 import { authClient } from "@/lib/auth-client";
 import { useUIStore } from "@/store/ui-store";
 import { Eye, EyeOff, ArrowRight, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
+function dashboard(role: string) {
+  switch (role) {
+    case "ADMIN": return "/admin/dashboard";
+    case "STATE_LEADER": return "/state-leader/dashboard";
+    case "ZONE_LEADER": return "/zone-leader/dashboard";
+    default: return "/coordinator/dashboard";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
+  const [checking, setChecking] = useState(true);
   const { setUser } = useUIStore();
   const isSubmittingRef = useRef(false);
   const [username, setUsername] = useState("");
@@ -25,9 +36,28 @@ export default function LoginPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("deactivated") === "1") {
         setErrorMsg("Your account has been deactivated. Please contact an Administrator.");
+        setChecking(false);
+        return;
       }
     }
-  }, []);
+    let active = true;
+    authClient.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) throw error;
+      if (data?.user && data.user.isActive !== false) {
+        setUser(data.user);
+        router.replace(dashboard(data.user.role));
+      } else {
+        setUser(null);
+        setChecking(false);
+      }
+    }).catch(() => {
+      if (!active) return;
+      setErrorMsg("Could not check your session. Check your connection and retry.");
+      setChecking(false);
+    });
+    return () => { active = false; };
+  }, [setUser]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,18 +80,18 @@ export default function LoginPage() {
       if (cleanIdentifier.includes("@")) {
         res = await authClient.signIn.email({
           email: cleanIdentifier.toLowerCase(),
-          password: rawPassword,
+          password: rawPassword, rememberMe: true,
         });
       } else {
         res = await authClient.signIn.username({
           username: cleanIdentifier.toLowerCase(),
-          password: rawPassword,
+          password: rawPassword, rememberMe: true,
         });
 
         if (res.error && cleanIdentifier !== cleanIdentifier.toLowerCase()) {
           res = await authClient.signIn.username({
             username: cleanIdentifier,
-            password: rawPassword,
+            password: rawPassword, rememberMe: true,
           });
         }
       }
@@ -76,24 +106,11 @@ export default function LoginPage() {
         return;
       }
 
-      let userObj = res.data?.user;
-      if (!userObj) {
-        const { data: session } = await authClient.getSession();
-        userObj = session?.user;
-      }
-
-      if (userObj) {
-        setUser(userObj);
-      }
-
-      const role = userObj?.role;
-      let target = "/coordinator/dashboard";
-      if (role === "ADMIN") target = "/admin/dashboard";
-      else if (role === "STATE_LEADER") target = "/state-leader/dashboard";
-      else if (role === "ZONE_LEADER") target = "/zone-leader/dashboard";
-
-      router.replace(target);
-      router.refresh();
+      const { data: session } = await authClient.getSession();
+      if (!session?.user || session.user.isActive === false) throw new Error("Session unavailable");
+      setUser(session.user);
+      try { sessionStorage.setItem("wcm:welcome", "1"); } catch { /* Web storage may be unavailable. */ }
+      router.replace(dashboard(session.user.role));
     } catch (err: any) {
       console.error("Login error:", err);
       setErrorMsg("An unexpected error occurred. Please try again.");
@@ -107,6 +124,13 @@ export default function LoginPage() {
     setPassword(pass);
     toast.info(`Filled credentials for ${uname}`);
   };
+
+  if (checking) return (
+    <main role="status" className="min-h-dvh grid place-content-center justify-items-center gap-4 bg-background text-sm">
+      <span className="size-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      Checking session…
+    </main>
+  );
 
   return (
     <div className="login-screen relative flex min-h-screen items-center justify-center px-4 sm:px-6 pt-[max(2rem,calc(1.5rem+env(safe-area-inset-top,0px)))] pb-[max(2rem,calc(1.5rem+env(safe-area-inset-bottom,0px)))] pl-[max(1rem,calc(1rem+env(safe-area-inset-left,0px)))] pr-[max(1rem,calc(1rem+env(safe-area-inset-right,0px)))] font-sans bg-background text-foreground overflow-x-hidden">

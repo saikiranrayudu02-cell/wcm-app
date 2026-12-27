@@ -3,7 +3,13 @@ import bcrypt from "bcrypt";
 import { PrismaClient } from "@prisma/client";
 
 const BASE_URL = "http://127.0.0.1:3099";
-const DB_URL = "postgresql://postgres@127.0.0.1:55432/wcm_e2e";
+const DB_URL = process.env.DATABASE_URL || "";
+const dbURL = new URL(DB_URL);
+assert.equal(dbURL.hostname,"localhost");
+assert.equal(dbURL.pathname,"/wcm_e2e");
+assert.equal(dbURL.port,"56382");
+assert.match(dbURL.searchParams.get("host") || "", /^\/private\/tmp\/wcm-audit\.\w+$/);
+assert.equal(process.env.WCM_TEST_SERVER, BASE_URL);
 const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
 
 interface CookieJar {
@@ -78,33 +84,10 @@ async function uploadDummyFile(
 async function seedIsolatedUsers() {
   const hash = await bcrypt.hash("Password@123", 10);
 
-  // Clean all tables in dependency order
-  await prisma.$transaction([
-    prisma.callAttempt.deleteMany(),
-    prisma.verificationMedia.deleteMany(),
-    prisma.evaluationMedia.deleteMany(),
-    prisma.storedMedia.deleteMany(),
-    prisma.meetingAttachment.deleteMany(),
-    prisma.meetingBookingAudit.deleteMany(),
-    prisma.meetingBooking.deleteMany(),
-    prisma.reviewerComment.deleteMany(),
-    prisma.reportAuditLog.deleteMany(),
-    prisma.meetingAssignmentHistory.deleteMany(),
-    prisma.meeting.deleteMany(),
-    prisma.verificationSheet.deleteMany(),
-    prisma.attendanceRecord.deleteMany(),
-    prisma.afterMeetingReport.deleteMany(),
-    prisma.meetingReport.deleteMany(),
-    prisma.meetingConfirmation.deleteMany(),
-    prisma.meetingPerson.deleteMany(),
-    prisma.notification.deleteMany(),
-    prisma.session.deleteMany(),
-    prisma.account.deleteMany(),
-    prisma.user.deleteMany(),
-    prisma.district.deleteMany(),
-    prisma.zone.deleteMany(),
-    prisma.state.deleteMany(),
-  ]);
+  // Only seed a fresh isolated database. Never clear existing records.
+  assert.equal(await prisma.user.count(),0,"Start with a fresh database");
+  assert.equal(await prisma.state.count(),0);
+  assert.equal(await prisma.storedMedia.count(),0);
 
   const ap = await prisma.state.create({ data: { name: "Andhra Pradesh", code: "AP" } });
   const southZone = await prisma.zone.create({ data: { name: "South", stateId: ap.id } });
@@ -607,6 +590,59 @@ async function main() {
     console.log("✓ 12. Calendar, Monthly Summary, Calling Center, & Confirmations verified");
   }
 
+  const proposal = await prisma.meetingConfirmation.findFirstOrThrow();
+  const decisions = await Promise.all(["APPROVED","REJECTED"].map(status =>
+    api(adminJar,"/api/confirmations/"+proposal.id,"PUT",{status})));
+  assert.deepEqual(decisions.map(d=>d.status).sort(),[200,409]);
+  console.log("✓ 13. Concurrent confirmation has one winning decision");
+  const profile = await api(coord1Jar,"/api/users/profile","PUT",{address:"Fixture",bloodGroup:"A+"});
+  assert.equal(profile.status,200);
+  assert.equal((await api(coord1Jar,"/api/users/profile")).data.user.address,"Fixture");
+  console.log("✓ 14. Extended profile saved and reloaded");
+
+  async function fixture(day:string) {
+    const created = await api(adminJar,"/api/meetings","POST",{
+      meetingDate:day,organizerName:"Demo event",state:"Andhra Pradesh",district:"Konaseema",
+      villagePlace:"Amalapuram",leaderId:users.coord1.id,meetingSession:"Morning",
+    });
+    assert.equal(created.status,201);
+    const id = created.data.meeting.id;
+    const started = await api(coord1Jar,"/api/meetings/"+id+"/start-workflow","POST",{});
+    assert.equal(started.status,200);
+    return {id, reportId:started.data.meetingReportId as string};
+  }
+  const draft = await fixture("2027-02-11");
+  const route = "/api/reports/"+draft.reportId;
+  const before = await prisma.meetingReport.findUniqueOrThrow({where:{id:draft.reportId}});
+  const invalid = await api(coord1Jar,route,"PUT",{title:"Rollback",attendance:{location:"Too soon"}});
+  assert.equal(invalid.status,400);
+  const after = await prisma.meetingReport.findUniqueOrThrow({where:{id:draft.reportId}});
+  assert.equal(before.version,after.version);
+  assert.equal(before.title,after.title);
+  const combined = await api(coord1Jar,route,"PUT",{title:"Both",verification:{churchMinistryName:"Both"},expectedVersion:after.version});
+  assert.equal(combined.status,200);
+  assert.equal((await api(coord1Jar,route,"PUT",{title:"Stale",expectedVersion:after.version})).status,409);
+  console.log("✓ 15. Mixed save rollback, successful batch and stale conflict");
+  assert.equal((await api(adminJar,route,"DELETE")).status,200);
+  const recovery = await prisma.$queryRaw<{n:number}[]>`
+    SELECT count(*)::int AS n FROM recovery_records WHERE source_table='meeting_reports'
+    AND source_id=${draft.reportId} AND snapshot->>'title'='Both'`;
+  assert.equal(recovery[0].n,1);
+  console.log("✓ 16. Admin draft removal archived the snapshot");
+  const closed = await fixture("2027-02-12");
+  await prisma.verificationSheet.update({where:{meetingReportId:closed.reportId},data:{status:"SUBMITTED"}});
+  const booking = await prisma.meetingBooking.findUniqueOrThrow({where:{meetingId:closed.id}});
+  const cancel = await api(adminJar,"/api/admin/bookings/"+booking.id,"PATCH",{action:"CANCEL"});
+  assert.equal(cancel.status,200);
+  const blocked = await api(zoneJar,"/api/reports/"+closed.reportId+"/review","POST",{formType:"VERIFICATION",action:"FORWARD"});
+  assert.equal(blocked.status,409);
+  assert.equal((await prisma.meeting.findUniqueOrThrow({where:{id:closed.id}})).status,"CANCELLED");
+  console.log("✓ 17. Cancelled meeting rejects subsequent review");
+  const dry = await api(adminJar,"/api/cron/media-cleanup?dryRun=true");
+  assert.equal(dry.status,200);
+  assert.equal(dry.data.deleted,0);
+  assert.equal((await api(adminJar,"/api/cron/media-cleanup","POST",{})).status,409);
+  console.log("✓ 18. Cleanup inventory only, no permanent purge");
   console.log("\n✅ ALL WORKFLOW ACCEPTANCE TESTS PASSED!");
 }
 

@@ -29,13 +29,14 @@ interface UploadTask {
   progress: number;
   status: "uploading" | "error";
   error?: string;
-  replaceIndex?: number;
+  replaceKey?: string;
   xhr?: XMLHttpRequest;
 }
 
 export function DocumentMediaGallery({
   images,
   onChange,
+  onBlocked,
   category = "VERIFICATION_IMAGE",
   recordId = "draft",
   minImages = 1,
@@ -45,6 +46,7 @@ export function DocumentMediaGallery({
   error,
 }: {
   images: MediaItem[];
+  onBlocked?: (blocked: boolean) => void;
   onChange?: (next: MediaItem[]) => void;
   category?: "VERIFICATION_IMAGE" | "EVALUATION_IMAGE";
   recordId?: string;
@@ -57,17 +59,18 @@ export function DocumentMediaGallery({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
-  const replaceIndexRef = useRef<number | null>(null);
+  const replaceKeyRef = useRef<string | null>(null);
 
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const touchStartX = useRef<number | null>(null);
 
+  React.useLayoutEffect(() => { onBlocked?.(tasks.length > 0); }, [tasks.length, onBlocked]);
   const imagesRef = useRef(images);
   imagesRef.current = images;
 
-  const uploadFile = (file: File, replaceIndex?: number) => {
+  const uploadFile = (file: File, replaceKey?: string) => {
     const allowedExt = ["jpg", "jpeg", "png", "webp"];
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     if (!allowedExt.includes(ext) && !file.type.startsWith("image/")) {
@@ -75,7 +78,7 @@ export function DocumentMediaGallery({
         ...prev,
         {
           localId: `${Date.now()}-${Math.random()}`,
-          file,
+          file, replaceKey,
           fileName: file.name,
           previewUrl: "",
           progress: 0,
@@ -91,7 +94,7 @@ export function DocumentMediaGallery({
         ...prev,
         {
           localId: `${Date.now()}-${Math.random()}`,
-          file,
+          file, replaceKey,
           fileName: file.name,
           previewUrl: "",
           progress: 0,
@@ -113,7 +116,7 @@ export function DocumentMediaGallery({
       previewUrl,
       progress: 5,
       status: "uploading",
-      replaceIndex,
+      replaceKey,
       xhr,
     };
 
@@ -152,12 +155,16 @@ export function DocumentMediaGallery({
         };
         if (onChange) {
           const current = [...imagesRef.current];
-          if (replaceIndex !== undefined && replaceIndex >= 0 && replaceIndex < current.length) {
-            current[replaceIndex] = uploaded;
-            onChange(current);
+          if (replaceKey !== undefined) {
+            const index = current.findIndex(item => (item.storagePath || item.fileUrl) === replaceKey);
+            if (index < 0) return;
+            current[index] = uploaded;
           } else {
-            onChange([...current, uploaded].slice(0, maxImages));
+            if (current.length >= maxImages) return;
+            current.push(uploaded);
           }
+          imagesRef.current = current;
+          onChange(current);
         }
       } else {
         const msg =
@@ -185,7 +192,7 @@ export function DocumentMediaGallery({
 
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const activeUploads = tasks.filter((t) => t.status === "uploading").length;
+    const activeUploads = tasks.filter((t) => !t.replaceKey).length;
     const remaining = Math.max(0, maxImages - images.length - activeUploads);
     const chosen = Array.from(fileList).slice(0, remaining);
     chosen.forEach((f) => uploadFile(f));
@@ -194,7 +201,8 @@ export function DocumentMediaGallery({
   const handleRemove = async (idx: number) => {
     const target = images[idx];
     if (!onChange) return;
-    onChange(images.filter((_, i) => i !== idx));
+    imagesRef.current = imagesRef.current.filter(item => item !== target);
+    onChange(imagesRef.current);
     // Only immediately delete unsaved draft uploads; saved records are cleaned up on form commit
     if (target?.storagePath && !target.id && target.storagePath.includes("/draft_")) {
       fetch("/api/media/upload", {
@@ -208,7 +216,7 @@ export function DocumentMediaGallery({
   const handleRetryTask = (task: UploadTask) => {
     if (task.previewUrl) URL.revokeObjectURL(task.previewUrl);
     setTasks((prev) => prev.filter((t) => t.localId !== task.localId));
-    uploadFile(task.file, task.replaceIndex);
+    uploadFile(task.file, task.replaceKey);
   };
 
   const handleDismissTask = (task: UploadTask) => {
@@ -222,7 +230,7 @@ export function DocumentMediaGallery({
     setLightboxIdx(idx);
   };
 
-  const canAddMore = editable && images.length + tasks.filter((t) => t.status === "uploading").length < maxImages;
+  const canAddMore = editable && images.length + tasks.filter((t) => !t.replaceKey).length < maxImages;
 
   return (
     <div className="space-y-3">
@@ -237,6 +245,21 @@ export function DocumentMediaGallery({
           </p>
         </div>
 
+        {editable && (
+            <input
+              ref={replaceInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/jpg"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                const idx = replaceKeyRef.current;
+                replaceKeyRef.current = null;
+                e.target.value = "";
+                if (file && idx !== null) uploadFile(file, idx);
+              }}
+            />
+        )}
         {canAddMore && (
           <div className="flex items-center gap-2">
             <input
@@ -259,19 +282,6 @@ export function DocumentMediaGallery({
               onChange={(e) => {
                 handleFilesSelected(e.target.files);
                 e.target.value = "";
-              }}
-            />
-            <input
-              ref={replaceInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/jpg"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                const idx = replaceIndexRef.current;
-                replaceIndexRef.current = null;
-                e.target.value = "";
-                if (file && idx !== null) uploadFile(file, idx);
               }}
             />
             <button
@@ -352,9 +362,10 @@ export function DocumentMediaGallery({
                     <button
                       type="button"
                       onClick={() => {
-                        replaceIndexRef.current = idx;
+                        replaceKeyRef.current = img.storagePath || img.fileUrl;
                         replaceInputRef.current?.click();
                       }}
+                      disabled={tasks.some(t => t.replaceKey === (img.storagePath || img.fileUrl))}
                       aria-label={`Replace ${img.fileName}`}
                       title="Replace photo"
                       className="h-6 w-6 rounded bg-black/65 text-white hover:bg-black/85 flex items-center justify-center cursor-pointer"
@@ -363,6 +374,7 @@ export function DocumentMediaGallery({
                     </button>
                     <button
                       type="button"
+                      disabled={tasks.some(t => t.replaceKey === (img.storagePath || img.fileUrl))}
                       onClick={() => handleRemove(idx)}
                       aria-label={`Remove ${img.fileName}`}
                       title="Remove photo"

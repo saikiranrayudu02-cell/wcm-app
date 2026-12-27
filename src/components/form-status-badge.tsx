@@ -31,6 +31,8 @@ export function FormStatusBadge({ status, isLocked = false, size = "md" }: FormS
   }
 
   switch (normStatus) {
+    case "IN_PROGRESS":
+      return <span className="inline-flex rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-900">In progress</span>;
     case "COMPLETED":
     case "APPROVED":
       return (

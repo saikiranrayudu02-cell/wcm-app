@@ -1,5 +1,6 @@
 "use client";
 
+import { canLeaveForm } from "@/lib/leave-form";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -44,7 +45,28 @@ export function MeetingWorkspace({
       if (dirty.current) { event.preventDefault(); event.returnValue = ""; }
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    const confirmLeave = (event: Event) => {
+      if (!dirty.current) return;
+      if (!window.confirm("Discard unsaved changes?")) event.preventDefault();
+      else dirty.current = false;
+    };
+    const checkLink = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.download ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 ||
+          link.href.split("#")[0] === location.href.split("#")[0]) return;
+      if (!canLeaveForm()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("wcm:leave-form", confirmLeave);
+    document.addEventListener("click", checkLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("wcm:leave-form", confirmLeave);
+      document.removeEventListener("click", checkLink, true);
+    };
   }, []);
   const changeStep = (step: 1 | 2 | 3) => {
     if (step === activeStep) return;
@@ -134,7 +156,7 @@ export function MeetingWorkspace({
         </p>
         <button
           type="button"
-          onClick={() => router.push(backHref)}
+          onClick={() => { if (canLeaveForm()) router.push(backHref); }}
           className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-border bg-card hover:bg-accent text-xs font-semibold text-foreground cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -169,7 +191,7 @@ export function MeetingWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => router.push(backHref)}
+            onClick={() => { if (canLeaveForm()) router.push(backHref); }}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -180,7 +202,7 @@ export function MeetingWorkspace({
             <span className="text-xs font-mono font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
               {officialRef}
             </span>
-            <FormStatusBadge status={data.status} />
+            <FormStatusBadge status={data.status === "DRAFT" && [vStatus, aStatus, eStatus].includes("COMPLETED") ? "IN_PROGRESS" : data.status} />
           </div>
         </div>
 

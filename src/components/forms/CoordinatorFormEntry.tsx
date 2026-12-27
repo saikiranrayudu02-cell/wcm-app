@@ -1,5 +1,8 @@
 "use client";
 
+import { toast } from "sonner";
+import { canLeaveForm } from "@/lib/leave-form";
+import { loadReportPages } from "@/lib/report-pages";
 import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Inbox, Loader2 } from "lucide-react";
@@ -36,9 +39,8 @@ export function CoordinatorFormEntry({ step, title }: CoordinatorFormEntryProps)
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch("/api/reports");
-        if (res.ok && !cancelled) {
-          const data: any[] = await res.json();
+        const data = await loadReportPages();
+        if (!cancelled) {
           setReports(data);
           if (data.length > 0) {
             if (step === 1) {
@@ -54,6 +56,8 @@ export function CoordinatorFormEntry({ step, title }: CoordinatorFormEntryProps)
             }
           }
         }
+      } catch {
+        if (!cancelled) toast.error("Could not load meetings. Please retry.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -73,7 +77,7 @@ export function CoordinatorFormEntry({ step, title }: CoordinatorFormEntryProps)
             <span className="text-xs font-semibold text-foreground">{title} — Select Meeting:</span>
             <select
               value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
+              onChange={(e) => { if (canLeaveForm()) setSelectedId(e.target.value); }}
               className="h-10 rounded-xl border border-border bg-input px-3 text-xs font-medium text-foreground max-w-full sm:max-w-xs"
             >
               {reports.map((r) => (
@@ -109,7 +113,7 @@ export function CoordinatorFormEntry({ step, title }: CoordinatorFormEntryProps)
             </button>
           </div>
         ) : (
-          <MeetingWorkspace
+          <MeetingWorkspace key={selectedId}
             targetId={selectedId}
             initialStep={step}
             backHref="/coordinator/dashboard"

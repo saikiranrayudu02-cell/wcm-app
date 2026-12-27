@@ -141,6 +141,9 @@ export function EvaluationForm({
   const [form, setForm] = useState<EvaluationFormData>(() => buildInitialState());
   const [followersDraftEmpty, setFollowersDraftEmpty] = useState(false);
   const [mode, setMode] = useState<DocumentMode>(() => (canEdit ? "edit" : "submitted"));
+  const [photoBlocked, setPhotoBlocked] = useState(false);
+  const [videoBlocked, setVideoBlocked] = useState(false);
+  const mediaBlocked = photoBlocked || videoBlocked;
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -234,6 +237,7 @@ export function EvaluationForm({
   };
 
   const handleSave = async (submit: boolean) => {
+    if (saving || submitting || mediaBlocked) return;
     if (submit && !runValidation()) {
       setMode("edit");
       return;
@@ -316,6 +320,7 @@ export function EvaluationForm({
         <DocumentActionBar
           mode={mode}
           canEdit={canEdit}
+          blocked={mediaBlocked}
           saving={saving}
           submitting={submitting}
           onSaveDraft={() => handleSave(false)}
@@ -472,7 +477,7 @@ export function EvaluationForm({
       <DocumentSection id="e-sec-04" number="04" title="Meeting Evidence" subtitle="1–5 Photos & 1 Video">
         <div className="space-y-5">
           <div data-field-key="images">
-            <DocumentMediaGallery
+            <DocumentMediaGallery onBlocked={setPhotoBlocked}
               images={form.images}
               onChange={(imgs) => updateField("images", imgs)}
               category="EVALUATION_IMAGE"
@@ -485,7 +490,7 @@ export function EvaluationForm({
             />
           </div>
           <div data-field-key="videos">
-            <DocumentVideoUploader
+            <DocumentVideoUploader onBlocked={setVideoBlocked}
               videos={form.videos}
               onChange={(vids) => updateField("videos", vids)}
               recordId={meetingReportId || "draft"}

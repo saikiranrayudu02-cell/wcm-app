@@ -18,6 +18,9 @@ export async function middleware(request: NextRequest) {
       },
     });
 
+    if (!sessionRes.ok && sessionRes.status !== 401 && sessionRes.status !== 403) {
+      return new NextResponse("Session service unavailable. Please refresh to retry.", { status: 503 });
+    }
     if (!sessionRes.ok) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
@@ -71,8 +74,8 @@ export async function middleware(request: NextRequest) {
     response.headers.set("Pragma", "no-cache");
     response.headers.set("Expires", "0");
     return response;
-  } catch (err) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  } catch {
+    return new NextResponse("Session service unavailable. Please refresh to retry.", { status: 503 });
   }
 }
 

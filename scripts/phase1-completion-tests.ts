@@ -4,7 +4,6 @@ import path from "node:path";
 import {
   syncVerificationMedia,
   syncEvaluationMedia,
-  executePostCommitMediaCleanup,
 } from "../src/lib/media-sync";
 import {
   checkRateLimit,
@@ -111,59 +110,25 @@ async function main() {
     assert.deepEqual(res.removedStoragePaths, ["evaluation-videos/r1/old.mp4"]);
   });
 
-  await testAsync("DLP-01.3: executePostCommitMediaCleanup protects shared/concurrently referenced files", async () => {
-    const deleted: string[] = [];
-    const retried: string[] = [];
-
-    const res = await executePostCommitMediaCleanup(
-      ["verification-images/draft_u1/shared.jpg", "verification-images/draft_u1/unref.jpg"],
-      {
-        isReferenced: async (p) => p === "verification-images/draft_u1/shared.jpg",
-        deleteFile: async (p) => {
-          deleted.push(p);
-          return true;
-        },
-        enqueueRetry: async (p) => {
-          retried.push(p);
-        },
-      }
-    );
-
-    assert.deepEqual(res.skippedReferenced, ["verification-images/draft_u1/shared.jpg"]);
-    assert.deepEqual(res.deleted, ["verification-images/draft_u1/unref.jpg"]);
-    assert.deepEqual(deleted, ["verification-images/draft_u1/unref.jpg"]);
-    assert.deepEqual(retried, []);
+  test("DLP-01.3: neither unlink nor draft removal physically deletes any stored media", () => {
+    for (const f of ["src/lib/storage.ts","src/lib/media-sync.ts","src/app/api/media/upload/route.ts"]) {
+      assert.doesNotMatch(read(f), /storedMedia\.delete|DELETE FROM stored_media|deleteFromStorage/i);
+    }
   });
-
-  await testAsync("DLP-01.4: executePostCommitMediaCleanup persists failed deletions for retry without throwing", async () => {
-    const retried: Array<{ path: string; err: string }> = [];
-
-    const res = await executePostCommitMediaCleanup(["evaluation-videos/draft_u1/fail.mp4"], {
-      isReferenced: async () => false,
-      deleteFile: async () => {
-        throw new Error("Transient storage timeout");
-      },
-      enqueueRetry: async (p, err) => {
-        retried.push({ path: p, err });
-      },
-    });
-
-    assert.deepEqual(res.failed, ["evaluation-videos/draft_u1/fail.mp4"]);
-    assert.equal(retried.length, 1);
-    assert.equal(retried[0].path, "evaluation-videos/draft_u1/fail.mp4");
-    assert.ok(retried[0].err.includes("Transient storage timeout"));
+  test("DLP-01.4: old retry queue is preserved and inventory counts every unlinked file", () => {
+    const query = read("src/lib/media-inventory.ts");
+    assert.ok(query.includes("FULL JOIN refs") && query.includes("pending_media_cleanups"));
+    assert.doesNotMatch(query, /DELETE FROM|UPDATE pending|LIMIT [0-9]/i);
+    assert.ok(read("src/app/api/cron/media-cleanup/route.ts").includes("if (!dryRun)"));
   });
-
-  test("DLP-01.5: meeting-workflow wraps Verification & Evaluation persistence in prisma.$transaction and runs cleanup post-commit", () => {
+  test("DLP-01.5: unlink and recovery record share a transaction", () => {
     const wf = read("src/lib/meeting-workflow.ts");
-    const txMatches = wf.match(/prisma\.\$transaction\(/g) || [];
-    assert.ok(txMatches.length >= 2, "saveOrSubmitVerification and saveOrSubmitEvaluation must both use prisma.$transaction");
-    assert.ok(wf.includes("executePostCommitMediaCleanup(removedStoragePaths)"));
+    assert.equal((wf.match(/await writeForm\(params.transaction/g)||[]).length,3);
+    const sql = read("prisma/migrations/20261228_recovery/migration.sql");
+    for (const table of ["verification_media","evaluation_media","meeting_reports"])
+      assert.ok(sql.includes("BEFORE DELETE ON "+table));
   });
 
-  // =========================================================================
-  // HIST-01 Behavioral & Migration Tests
-  // =========================================================================
   test("HIST-01: Schema and reviewed SQL migration protect historical records while preserving auth session cascades", () => {
     const schema = read("prisma/schema.prisma");
     assert.ok(schema.includes("model RateLimitBucket"));

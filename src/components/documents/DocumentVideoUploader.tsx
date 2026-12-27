@@ -8,12 +8,14 @@ import { DocumentVideoPlayer } from "@/components/documents/DocumentVideoPlayer"
 export function DocumentVideoUploader({
   videos,
   onChange,
+  onBlocked,
   recordId = "draft",
   editable = true,
   label = "Meeting Video Recording",
   error,
 }: {
   videos: MediaItem[];
+  onBlocked?: (blocked: boolean) => void;
   onChange?: (next: MediaItem[]) => void;
   recordId?: string;
   editable?: boolean;
@@ -25,11 +27,13 @@ export function DocumentVideoUploader({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  React.useLayoutEffect(() => { onBlocked?.(uploading || !!uploadError); }, [uploading, uploadError, onBlocked]);
   const [lastFile, setLastFile] = useState<File | null>(null);
 
   const currentVideo = videos[0] || null;
 
   const startUpload = (file: File) => {
+    setLastFile(null);
     setUploadError(null);
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     const allowedExt = ["mp4", "mov", "webm", "m4v"];
@@ -212,6 +216,7 @@ export function DocumentVideoUploader({
             <AlertCircle className="h-4 w-4 shrink-0" />
             {uploadError}
           </span>
+          <button type="button" onClick={() => { setUploadError(null); setLastFile(null); }}>Dismiss</button>
           {lastFile && (
             <button
               type="button"

@@ -1,5 +1,6 @@
 "use client";
 
+import { canLeaveForm } from "@/lib/leave-form";
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, ExternalLink, Search } from "lucide-react";
@@ -110,7 +111,7 @@ export function NotificationCenter({
     });
     if (route && route !== "/login") {
       onClose();
-      router.push(route);
+      if (canLeaveForm()) router.push(route);
     }
   };
 

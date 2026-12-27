@@ -1,3 +1,4 @@
+import { reportState } from "@/lib/report-state";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
@@ -160,6 +161,19 @@ export async function POST(
 
     const pushTargets: PushDispatchTarget[] = [];
     await prisma.$transaction(async (tx) => {
+      const lock = await tx.meetingReport.updateMany({
+        where: { id:reportId, version:report.version, leaderId:report.leaderId },
+        data: { version: { increment:1 } },
+      });
+      if (!lock.count || (body.expectedVersion !== undefined && body.expectedVersion !== report.version))
+        throw new Error("CONCURRENT_REVIEW_CONFLICT");
+      if (report.meetingAssignment) {
+        const current = await tx.$queryRaw<{id:string}[]>`
+          SELECT id FROM meetings WHERE id=${report.meetingAssignment.id}
+          AND meeting_report_id=${reportId} AND status NOT IN ('CANCELLED','COMPLETED')
+          FOR UPDATE`;
+        if (!current.length) throw new Error("CONCURRENT_REVIEW_CONFLICT");
+      }
       // 1. Atomic conditional update on the individual form to prevent concurrent stage-skipping
       if (targetFormKey === "VERIFICATION") {
         const upd = await tx.verificationSheet.updateMany({
@@ -243,29 +257,22 @@ export async function POST(
         aAfter?.status === "COMPLETED" &&
         eAfter?.status === "COMPLETED";
 
-      const nextReportStatus = allThreeApproved
-        ? "APPROVED"
-        : nextFormStatus === "REJECTED"
-        ? "REJECTED"
-        : nextFormStatus === "FORWARDED_TO_STATE"
-        ? "STATE_LEADER_REVIEW"
-        : nextFormStatus === "FORWARDED_TO_ADMIN"
-        ? "ADMIN_REVIEW"
-        : undefined;
+      const nextReportStatus = reportState([vAfter?.status, aAfter?.status, eAfter?.status]);
 
       await tx.meetingReport.update({
         where: { id: reportId },
         data: {
-          version: { increment: 1 },
+
           ...(nextReportStatus ? { status: nextReportStatus } : {}),
         },
       });
 
       if (allThreeApproved && report.meetingAssignment) {
-        await tx.meeting.update({
-          where: { id: report.meetingAssignment.id },
+        const completed = await tx.meeting.updateMany({
+          where: { id: report.meetingAssignment.id, meetingReportId:reportId, status:{notIn:["CANCELLED","COMPLETED"]} },
           data: { status: "COMPLETED" },
         });
+        if (completed.count !== 1) throw new Error("CONCURRENT_REVIEW_CONFLICT");
       }
 
       if (allThreeApproved && (report.verificationSheet || report.meetingAssignment)) {
@@ -279,7 +286,7 @@ export async function POST(
                 ? [{ verificationSheetId: report.verificationSheet.id }]
                 : []),
               ...(report.meetingAssignment?.referenceId
-                ? [{ additionalNotes: { contains: `MTG:${report.meetingAssignment.referenceId}` } }]
+                ? [{ meetingId:null, additionalNotes: { startsWith: `MTG:${report.meetingAssignment.referenceId} |` } }]
                 : []),
             ],
             status: { not: "CANCELLED" },

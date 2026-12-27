@@ -305,16 +305,26 @@ export async function PUT(request: Request) {
       updateData.passwordHash = newPasswordHash;
     }
 
+    const columns = await prisma.$queryRaw<{column_name:string}[]>`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema=current_schema() AND table_name='users'
+      AND column_name IN ('address','blood_group')`;
+    const available = new Set(columns.map(c => c.column_name));
+    if ((!available.has("address") && validatedData.address?.trim()) ||
+        (!available.has("blood_group") && validatedData.bloodGroup?.trim())) {
+      return NextResponse.json({error:"Profile fields need a database update. No changes were saved."},{status:503});
+    }
+
     // Execute in transaction to keep Better Auth account & extended fields in sync
     const updatedUser = await prisma.$transaction(async (tx) => {
-      if (validatedData.address !== undefined) {
+      if (available.has("address") && validatedData.address !== undefined) {
         await tx.$executeRawUnsafe(
           `UPDATE users SET address = $1 WHERE id = $2`,
           validatedData.address ? validatedData.address.trim() : null,
           userId
         );
       }
-      if (validatedData.bloodGroup !== undefined) {
+      if (available.has("blood_group") && validatedData.bloodGroup !== undefined) {
         await tx.$executeRawUnsafe(
           `UPDATE users SET blood_group = $1 WHERE id = $2`,
           validatedData.bloodGroup ? validatedData.bloodGroup.trim() : null,

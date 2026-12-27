@@ -174,7 +174,9 @@ async function main() {
     assert.ok(videoUploader.includes("!currentVideo.id && currentVideo.storagePath.includes(\"/draft_\")"));
 
     const mediaSync = read("src/lib/media-sync.ts");
-    assert.ok(mediaSync.includes("isStoragePathReferenced"));
+    assert.ok(!mediaSync.includes("deleteFromStorage"));
+    assert.ok(read("src/app/api/media/upload/route.ts").includes("isStoragePathReferenced"));
+    assert.ok(!read("src/lib/storage.ts").includes("storedMedia.delete"));
   });
 
   test("Historical Records, Webhook, Headers, and Demo Accounts protections are active", () => {

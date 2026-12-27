@@ -1,5 +1,6 @@
 "use client";
 
+import { loadReportPages } from "@/lib/report-pages";
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -269,9 +270,7 @@ function AdminDashboardContent() {
       if (filters.district) params.set("district", filters.district);
       if (filters.part) params.set("part", filters.part);
 
-      const res = await fetch(`/api/reports?${params.toString()}`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+      const data = await loadReportPages(params);
       if (seq !== reportsRequest.current) return;
       setReportsList(data);
     } catch (err) {
@@ -392,6 +391,17 @@ function AdminDashboardContent() {
   };
 
   const openreportRequest = React.useRef(0);
+  const closeReport = () => {
+    ++openreportRequest.current;
+    setSelectedReportId(null);
+    setReportDetail(null);
+    setDetailLoading(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("reportId")) {
+      url.searchParams.delete("reportId");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  };
   const handleOpenReport = async (id: string) => {
     const seq = ++openreportRequest.current;
     setSelectedReportId(id);
@@ -405,7 +415,7 @@ function AdminDashboardContent() {
     } catch (err) {
       if (seq !== openreportRequest.current) return;
       toast.error("Failed to load report details");
-      setSelectedReportId(null);
+      closeReport();
     } finally {
       if (seq === openreportRequest.current) setDetailLoading(false);
     }
@@ -413,6 +423,7 @@ function AdminDashboardContent() {
 
   const handleReviewReport = async (action: "APPROVE" | "REQUEST_CHANGES" | "REJECT") => {
     if (!reportDetail) return;
+    const reviewSeq = openreportRequest.current;
     if (["REQUEST_CHANGES", "REJECT"].includes(action) && !reviewFeedback.trim()) {
       toast.error("Comments are required to reject or request changes.");
       return;
@@ -427,8 +438,7 @@ function AdminDashboardContent() {
       if (res.ok) {
         toast.success(`Report ${action === "APPROVE" ? "Approved & Finalized" : action === "REJECT" ? "Rejected" : "Returned for changes"}`);
         setReviewFeedback("");
-        setSelectedReportId(null);
-        setReportDetail(null);
+        if (reviewSeq === openreportRequest.current) closeReport();
         fetchReports();
       } else {
         const data = await res.json();
@@ -1176,7 +1186,7 @@ function AdminDashboardContent() {
 
                     <div className="flex items-center justify-end gap-2 pt-1">
                       <button
-                        onClick={() => setSelectedReportId(r.id)}
+                        onClick={() => { ++openreportRequest.current; setSelectedReportId(r.id); setDetailLoading(false); }}
                         className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-white px-4 py-2.5 text-xs font-black uppercase tracking-wider hover:bg-blue-700 transition-colors shadow-sm cursor-pointer"
                       >
                         <Eye className="h-4 w-4" />
@@ -1238,7 +1248,7 @@ function AdminDashboardContent() {
                         </td>
                         <td className="px-5 py-4 text-right">
                           <button
-                            onClick={() => setSelectedReportId(r.id)}
+                            onClick={() => { ++openreportRequest.current; setSelectedReportId(r.id); setDetailLoading(false); }}
                             className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 text-xs font-black uppercase tracking-wider shadow-sm transition-all cursor-pointer active:scale-[0.96]"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -1517,7 +1527,7 @@ function AdminDashboardContent() {
       <MeetingReviewModal
         isOpen={!!selectedReportId}
         onClose={() => {
-          setSelectedReportId(null);
+          closeReport();
           setReportDetail(null);
         }}
         reportId={selectedReportId}

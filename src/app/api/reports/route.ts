@@ -82,7 +82,8 @@ export async function GET(request: Request) {
     }
     const paged = searchParams.has("page") || searchParams.has("limit");
     const result: any[] = [];
-    let cursor: string | undefined;
+    const batch = searchParams.get("batch") === "1";
+    let cursor = batch ? searchParams.get("after") || undefined : undefined;
 
     while (true) {
       const dbReports: any[] = await db.meetingReport.findMany({
@@ -278,7 +279,8 @@ export async function GET(request: Request) {
           referenceId: identity.meetingReferenceId,
           reportId: r.reportId,
         }),
-        submissionDate: r.submittedAt || r.createdAt,
+        submissionDate: r.submittedAt ?? null,
+        createdAt: r.createdAt,
         coordinatorName: coordinator.name,
         convenerName: sheet?.convenerName || r.meetingAssignment?.organizerName || null,
         status: r.status,
@@ -324,6 +326,11 @@ export async function GET(request: Request) {
       return true;
     });
 
+      if (batch) {
+        return NextResponse.json(filteredReports, {
+          headers: { "X-Next-Report": dbReports.length === 150 ? dbReports[149].id : "" },
+        });
+      }
       result.push(...filteredReports);
       if (dbReports.length < 150 || (paged && result.length > page * size)) break;
       cursor = dbReports[dbReports.length - 1].id;

@@ -1,5 +1,6 @@
 "use client";
 
+import { loadReportPages } from "@/lib/report-pages";
 import { formatDateIST } from "@/lib/date-ist";
 import React, { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -147,9 +148,7 @@ export default function ZoneLeaderDashboardPage() {
 
   const fetchReports = async () => {
     try {
-      const res = await fetch("/api/reports");
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+      const data = await loadReportPages();
       setReportsList(data);
     } catch (err) {
       toast.error("Failed to load reports list");
