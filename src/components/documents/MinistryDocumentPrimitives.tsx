@@ -769,7 +769,7 @@ export function DocumentActionBar({
   const busy = Boolean(saving || submitting || blocked);
 
   return (
-    <div className="document-actions sticky bottom-[calc(5.25rem+var(--sab,0px))] z-[35] px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[#FCFBF8]/95 dark:bg-[#14171D]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+    <div className="document-actions static md:sticky md:bottom-[calc(5.25rem+var(--sab,0px))] z-20 px-4 sm:px-6 py-3 bg-[#FCFBF8] dark:bg-[#14171D] border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
       {blocked && <p role="status" className="w-full text-center text-xs font-medium">Finish uploads or dismiss failed files to continue.</p>}
       {mode === "edit" ? (
         <>
