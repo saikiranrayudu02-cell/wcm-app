@@ -45,7 +45,7 @@ function AdminMeetingsContent() {
   const [organizerPhone, setOrganizerPhone] = useState("");
   const [villagePlace, setVillagePlace] = useState("");
   const [meetingSession, setMeetingSession] = useState<"Morning" | "Afternoon" | "Evening">("Morning");
-  const [travelMode, setTravelMode] = useState("Car");
+  const [travelMode, setTravelMode] = useState("");
   const [selectedState, setSelectedState] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState("");
   const [dateOccupancy, setDateOccupancy] = useState<{ activeCount: number; holdCount: number; activeNames: string[] } | null>(null);
@@ -297,7 +297,7 @@ function AdminMeetingsContent() {
         setOrganizerPhone("");
         setVillagePlace("");
         setMeetingSession("Morning");
-        setTravelMode("Car");
+        setTravelMode("");
         setHoldIfOccupied(false);
         setSelectedState("");
         setSelectedDistrict("");
@@ -512,6 +512,7 @@ function AdminMeetingsContent() {
                     onChange={(e) => setTravelMode(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-semibold"
                   >
+                    <option value="">Pending</option>
                     <option value="Car">Car</option>
                     <option value="Bus">Bus</option>
                     <option value="Train">Train</option>

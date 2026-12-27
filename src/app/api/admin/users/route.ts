@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import { validateHierarchyScope, getActiveZonalLeader, getActiveStateLeader, logOrganizationAction } from "@/lib/hierarchy";
@@ -187,6 +188,13 @@ export async function POST(request: Request) {
     const authRes = await requireActiveSession(["ADMIN"]);
     if (!authRes.ok) return authRes.response;
     const sessionUser = authRes.user;
+
+    const rl = await checkRateLimit(`user:${sessionUser.id}`, {
+      namespace: "admin-user-create",
+      max: 30,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
 
     const body = await request.json();
     const validated = createUserSchema.parse(body);

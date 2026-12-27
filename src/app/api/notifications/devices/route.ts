@@ -36,49 +36,53 @@ export async function POST(request: Request) {
     const { token, installationId, platform, appVersion, deviceName } = parsed.data;
     const now = new Date();
 
-    // Upsert by unique token so account switching on the same phone cleanly reassigns ownership to the authenticated user
-    const device = await prisma.pushDevice.upsert({
-      where: { token },
-      create: {
-        userId: user.id,
-        token,
-        installationId: installationId || null,
-        platform,
-        appVersion: appVersion || null,
-        deviceName: deviceName || null,
-        isActive: true,
-        lastSeenAt: now,
-      },
-      update: {
-        userId: user.id,
-        installationId: installationId || undefined,
-        platform,
-        appVersion: appVersion || undefined,
-        deviceName: deviceName || undefined,
-        isActive: true,
-        lastSeenAt: now,
-      },
-      select: {
-        id: true,
-        platform: true,
-        appVersion: true,
-        isActive: true,
-        lastSeenAt: true,
-      },
-    });
-
-    // Deactivate older tokens for the same installationId owned by another user or rotated
-    if (installationId) {
-      await prisma.pushDevice.updateMany({
-        where: {
-          installationId,
-          token: { not: token },
+    const device = await prisma.$transaction(async tx => {
+      if (installationId) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${installationId}))`;
+      // Upsert by unique token so account switching on the same phone cleanly reassigns ownership to the authenticated user
+      const device = await tx.pushDevice.upsert({
+        where: { token },
+        create: {
+          userId: user.id,
+          token,
+          installationId: installationId || null,
+          platform,
+          appVersion: appVersion || null,
+          deviceName: deviceName || null,
           isActive: true,
+          lastSeenAt: now,
         },
-        data: { isActive: false },
+        update: {
+          userId: user.id,
+          installationId: installationId || undefined,
+          platform,
+          appVersion: appVersion || undefined,
+          deviceName: deviceName || undefined,
+          isActive: true,
+          lastSeenAt: now,
+        },
+        select: {
+          id: true,
+          platform: true,
+          appVersion: true,
+          isActive: true,
+          lastSeenAt: true,
+        },
       });
-    }
 
+      // Deactivate older tokens for the same installationId owned by another user or rotated
+      if (installationId) {
+        await tx.pushDevice.updateMany({
+          where: {
+            installationId,
+            token: { not: token },
+            isActive: true,
+          },
+          data: { isActive: false },
+        });
+      }
+
+      return device;
+    });
     return NextResponse.json({ success: true, device });
   } catch (err) {
     console.error("POST /api/notifications/devices error:", err);

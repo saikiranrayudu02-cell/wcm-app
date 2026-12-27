@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { fetchVerifiedRecording } from "@/lib/omnidimension";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Proxy route for OmniDimension call recordings.
- * Allows playing and streaming call recordings in-browser without CORS restrictions,
- * network protocol errors, or localhost resolution failures.
+ * Streams audio through verified OmniDimension destinations without buffering.
  */
 export async function GET(
   request: Request,
@@ -25,12 +25,21 @@ export async function GET(
 
     const targetUrl = `https://omnidim.io/api/v1/recording/${id}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 
-    const headers: Record<string, string> = {};
-    if (process.env.OMNIDIM_API_KEY) {
-      headers["Authorization"] = `Bearer ${process.env.OMNIDIM_API_KEY}`;
+    let res: Response;
+    try {
+      res = await fetchVerifiedRecording(targetUrl);
+    } catch (err: any) {
+      if (
+        err?.message === "UNSAFE_RECORDING_DESTINATION" ||
+        err?.message === "UNSAFE_RECORDING_REDIRECT"
+      ) {
+        return NextResponse.json(
+          { error: "Blocked unsafe recording destination" },
+          { status: 403 }
+        );
+      }
+      throw err;
     }
-
-    const res = await fetch(targetUrl, { headers });
 
     if (!res.ok) {
       return NextResponse.json(
@@ -41,11 +50,11 @@ export async function GET(
 
     const contentType = res.headers.get("content-type") || "audio/mpeg";
     const contentLength = res.headers.get("content-length");
-    const arrayBuffer = await res.arrayBuffer();
 
     const responseHeaders: Record<string, string> = {
       "Content-Type": contentType,
-      "Cache-Control": "public, max-age=86400, immutable",
+      "Cache-Control": "private, no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
       "Accept-Ranges": "bytes",
     };
 
@@ -53,7 +62,7 @@ export async function GET(
       responseHeaders["Content-Length"] = contentLength;
     }
 
-    return new NextResponse(arrayBuffer, {
+    return new NextResponse(res.body, {
       status: 200,
       headers: responseHeaders,
     });

@@ -1,3 +1,4 @@
+import { formatDateIST } from "@/lib/date-ist";
 export const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -341,40 +342,11 @@ export function extractMeetingDuration(booking: any): { numberOfDays: number; da
  * NEVER substitutes createdAt / submittedAt / approvedAt timestamps.
  */
 export function parseScheduledDateKeyIST(dateStr?: string | null, scheduledDate?: Date | string | null): string {
-  if (dateStr && typeof dateStr === "string") {
-    const trimmed = dateStr.trim();
-    const matchIso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (matchIso) return `${matchIso[1]}-${matchIso[2]}-${matchIso[3]}`;
-
-    const matchDmy = trimmed.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
-    if (matchDmy) {
-      return `${matchDmy[3]}-${matchDmy[2].padStart(2, "0")}-${matchDmy[1].padStart(2, "0")}`;
-    }
-
-    const parsed = new Date(trimmed);
-    if (!isNaN(parsed.getTime())) {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Kolkata",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(parsed);
-    }
-  }
-
-  if (scheduledDate) {
-    const parsed = new Date(scheduledDate);
-    if (!isNaN(parsed.getTime())) {
-      return new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Kolkata",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(parsed);
-    }
-  }
-
-  return "";
+  const value = dateStr?.trim();
+  const dmy = value?.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) return formatDateIST([dmy[3],dmy[2].padStart(2,"0"),dmy[1].padStart(2,"0")].join("-"));
+  if (value && /^\d{4}-\d{2}-\d{2}($|T| )/.test(value)) return formatDateIST(value);
+  return scheduledDate ? formatDateIST(scheduledDate) : "";
 }
 
 export function getTodayISTKey(): string {

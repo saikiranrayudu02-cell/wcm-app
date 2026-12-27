@@ -40,6 +40,8 @@ interface EvaluationFormProps {
   initialData?: any;
   assignedCoordinatorName?: string;
   documentMeta?: Partial<DocumentHeaderMeta>;
+  onDirty?: () => void;
+  expectedVersion?: number;
   onSaved?: () => void;
   onSubmitted?: () => void;
 }
@@ -76,6 +78,8 @@ export function EvaluationForm({
   initialData,
   assignedCoordinatorName,
   documentMeta,
+  onDirty,
+  expectedVersion,
   onSaved,
   onSubmitted,
 }: EvaluationFormProps) {
@@ -178,7 +182,7 @@ export function EvaluationForm({
     key: K,
     val: EvaluationFormData[K]
   ) => {
-    isDirtyRef.current = true;
+    isDirtyRef.current = true; onDirty?.();
     setForm((prev) => ({ ...prev, [key]: val }));
     if (fieldErrors[key as string]) {
       setFieldErrors((prev) => {
@@ -190,7 +194,7 @@ export function EvaluationForm({
   };
 
   const toggleOpportunity = (opt: string) => {
-    isDirtyRef.current = true;
+    isDirtyRef.current = true; onDirty?.();
     setForm((prev) => {
       const exists = prev.futureOpportunities.includes(opt);
       return {
@@ -243,6 +247,7 @@ export function EvaluationForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          expectedVersion,
           meetingId: meetingReportId,
           submit,
           ...form,
@@ -252,7 +257,7 @@ export function EvaluationForm({
       });
       const json = await res.json();
       if (!res.ok) {
-        if (Array.isArray(json.errors)) setValidationErrors(json.errors);
+        if (Array.isArray((json.errors ?? json.details))) setValidationErrors((json.errors ?? json.details));
         throw new Error(json.error || "Failed to save Evaluation Form");
       }
 

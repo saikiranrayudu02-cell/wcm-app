@@ -84,7 +84,7 @@ export async function dispatchPushForNotifications(
     const highPriority =
       target.category === "ASSIGNMENTS" || target.category === "APPROVALS";
 
-    const tokens = userDevices.map((d) => d.token);
+    let tokens = userDevices.map((d) => d.token);
     const safeTitle = sanitizeLockScreenPushText(target.title, 80);
     const safeBody = sanitizeLockScreenPushText(target.body, 140);
 
@@ -123,7 +123,7 @@ export async function dispatchPushForNotifications(
           },
         });
 
-        let hasTransientFailure = false;
+        const retryTokens: string[] = [];
         res.responses.forEach((r, idx) => {
           if (r.success) {
             acceptedForTarget = true;
@@ -134,12 +134,13 @@ export async function dispatchPushForNotifications(
             if (INVALID_TOKEN_CODES.has(code)) {
               invalidTokens.add(tokens[idx]);
             } else if (TRANSIENT_ERROR_CODES.has(code)) {
-              hasTransientFailure = true;
+              retryTokens.push(tokens[idx]);
             }
           }
         });
 
-        if (acceptedForTarget || !hasTransientFailure) {
+        tokens = retryTokens;
+        if (!tokens.length) {
           break;
         }
       } catch (err: any) {

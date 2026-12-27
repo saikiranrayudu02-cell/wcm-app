@@ -177,7 +177,7 @@ export function createEmptyVerificationForm(prefill?: Partial<VerificationFormDa
     numberOfDays: prefill?.numberOfDays ?? 1,
     expectedAttendance: prefill?.expectedAttendance ?? 100,
     meetingSession: prefill?.meetingSession || "Morning",
-    travelMode: prefill?.travelMode || "Car",
+    travelMode: prefill?.travelMode || "",
     travelOtherDetails: prefill?.travelOtherDetails || "",
     stayLocation: prefill?.stayLocation || "",
     arrangedByPersonId: prefill?.arrangedByPersonId || null,
@@ -319,7 +319,7 @@ export function validateAttendanceForSubmission(a: any): string[] {
   if (!a) {
     return ["Attendance Record section is missing."];
   }
-  if (!a.date) errors.push("Attendance Date is required.");
+  if (!a.date || !formatDateIST(a.date)) errors.push("Valid Attendance Date is required.");
   if (!a.location?.trim()) errors.push("Attendance Location is required.");
   if (!a.fieldExecuter?.trim()) errors.push("Field Executer is required.");
   if (!a.coordinator?.trim()) errors.push("Coordinator Name in Attendance is required.");
@@ -348,6 +348,7 @@ export function validateEvaluationForSubmission(
   if (!r) {
     return ["After-Meeting Evaluation section is missing."];
   }
+  if (r.submissionDate && !formatDateIST(r.submissionDate)) errors.push("Invalid submission date.");
   if (!r.overallMeetingOutcome?.trim()) errors.push("Overall Meeting Outcome is required.");
   if (!r.congregationResponse?.trim()) errors.push("Congregation Response is required.");
   if (!r.strengthsObserved?.trim()) errors.push("Strengths Observed is required.");

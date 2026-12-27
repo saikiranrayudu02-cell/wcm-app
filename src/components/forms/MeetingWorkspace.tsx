@@ -38,6 +38,20 @@ export function MeetingWorkspace({
   backHref = "/coordinator/dashboard",
 }: MeetingWorkspaceProps) {
   const router = useRouter();
+  const dirty = useRef(false);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirty.current) { event.preventDefault(); event.returnValue = ""; }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+  const changeStep = (step: 1 | 2 | 3) => {
+    if (step === activeStep) return;
+    if (dirty.current && !window.confirm("Discard unsaved changes?")) return;
+    dirty.current = false;
+    setActiveStep(step);
+  };
   const [activeStep, setActiveStep] = useState<1 | 2 | 3>(initialStep);
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -149,7 +163,7 @@ export function MeetingWorkspace({
   const reviewerComments: any[] = data.reviewerComments || [];
 
   return (
-    <div className="meeting-workspace space-y-4 text-left pb-10">
+    <div onChangeCapture={() => { dirty.current = true; }} className="meeting-workspace space-y-4 text-left pb-10">
       {/* Back + Canonical Identity Header */}
       <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -244,7 +258,7 @@ export function MeetingWorkspace({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <button
           type="button"
-          onClick={() => setActiveStep(1)}
+          onClick={() => changeStep(1)}
           className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
             activeStep === 1
               ? "border-primary bg-primary/10 ring-1 ring-primary/30"
@@ -265,7 +279,7 @@ export function MeetingWorkspace({
 
         <button
           type="button"
-          onClick={() => setActiveStep(2)}
+          onClick={() => changeStep(2)}
           className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
             activeStep === 2
               ? "border-primary bg-primary/10 ring-1 ring-primary/30"
@@ -292,7 +306,7 @@ export function MeetingWorkspace({
 
         <button
           type="button"
-          onClick={() => setActiveStep(3)}
+          onClick={() => changeStep(3)}
           className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
             activeStep === 3
               ? "border-primary bg-primary/10 ring-1 ring-primary/30"
@@ -375,8 +389,10 @@ export function MeetingWorkspace({
               zone: data.geography?.zone || "",
               district: data.geography?.district || parentMeeting?.district || "",
             }}
-            onSaved={() => fetchReport()}
-            onSubmitted={() => fetchReport()}
+            onDirty={() => { dirty.current = true; }}
+            expectedVersion={data.version}
+            onSaved={() => { dirty.current = false; return fetchReport(); }}
+            onSubmitted={() => { dirty.current = false; return fetchReport(); }}
           />
         )}
 
@@ -407,8 +423,10 @@ export function MeetingWorkspace({
               zone: data.geography?.zone || "",
               district: data.geography?.district || parentMeeting?.district || "",
             }}
-            onSaved={() => fetchReport()}
-            onSubmitted={() => fetchReport()}
+            onDirty={() => { dirty.current = true; }}
+            expectedVersion={data.version}
+            onSaved={() => { dirty.current = false; return fetchReport(); }}
+            onSubmitted={() => { dirty.current = false; return fetchReport(); }}
           />
         )}
 
@@ -430,8 +448,10 @@ export function MeetingWorkspace({
               zone: data.geography?.zone || "",
               district: data.geography?.district || parentMeeting?.district || "",
             }}
-            onSaved={() => fetchReport()}
-            onSubmitted={() => fetchReport()}
+            onDirty={() => { dirty.current = true; }}
+            expectedVersion={data.version}
+            onSaved={() => { dirty.current = false; return fetchReport(); }}
+            onSubmitted={() => { dirty.current = false; return fetchReport(); }}
           />
         )}
       </div>

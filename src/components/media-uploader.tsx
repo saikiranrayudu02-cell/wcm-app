@@ -189,18 +189,12 @@ export function MediaUploader({
 
   const handleRemoveItem = async (index: number) => {
     if (disabled) return;
-    const itemToRemove = value[index];
+
     const next = value.filter((_, i) => i !== index);
     onChange(next);
 
-    // Optionally cleanup on server
-    if (itemToRemove?.storagePath) {
-      fetch("/api/media/upload", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storagePath: itemToRemove.storagePath }),
-      }).catch(() => {});
-    }
+
+
     toast.info("Media item removed");
   };
 

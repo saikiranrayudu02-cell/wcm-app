@@ -7,6 +7,8 @@ import {
   deleteFromStorage,
   resolveMediaMimeType,
 } from "@/lib/storage";
+import { isStoragePathReferenced } from "@/lib/media-auth";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 
 export const maxDuration = 60; // Allow 60s for video uploads
 
@@ -15,6 +17,15 @@ export async function POST(request: Request) {
     const authRes = await requireActiveSession();
     if (!authRes.ok) return authRes.response;
     const user = authRes.user;
+
+    const rl = await checkRateLimit(`user:${user.id}`, {
+      namespace: "media-upload",
+      max: 60,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
 
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
@@ -92,7 +103,7 @@ export async function POST(request: Request) {
       ? `draft_${user.id}`
       : recordId.replace(/[^a-zA-Z0-9_-]/g, "");
     const safeBaseName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const uniqueFileName = `${Date.now()}_${safeBaseName}`;
+    const uniqueFileName = `${crypto.randomUUID()}_${safeBaseName}`;
     const storagePath = `${folder}/${sanitizedRecordId}/${uniqueFileName}`;
 
     const arrayBuffer = await file.arrayBuffer();
@@ -113,7 +124,14 @@ export async function POST(request: Request) {
         storagePath: path,
         fileUrl: publicUrl,
         fileSize: file.size,
-        mimeType: resolvedMime !== "application/octet-stream" ? resolvedMime : (expectedKind === "VIDEO" ? "video/mp4" : "image/jpeg"),
+        mimeType:
+          resolvedMime !== "application/octet-stream"
+            ? resolvedMime
+            : expectedKind === "VIDEO"
+            ? "video/mp4"
+            : expectedKind === "DOCUMENT"
+            ? "application/octet-stream"
+            : "image/jpeg",
         mediaType: validation.mediaType,
       },
     });
@@ -174,6 +192,15 @@ export async function DELETE(request: Request) {
           );
         }
       }
+    }
+
+    // Never delete a stored file that is still referenced by saved report or meeting records
+    const stillReferenced = await isStoragePathReferenced(storagePath);
+    if (stillReferenced) {
+      return NextResponse.json(
+        { error: "Cannot delete media while still referenced by saved records" },
+        { status: 409 }
+      );
     }
 
     const deleted = await deleteFromStorage(storagePath);

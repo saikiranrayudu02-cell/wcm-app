@@ -74,21 +74,21 @@ export function parseAnalyticsFiltersFromUrl(url: string):
   const quarterStr = searchParams.get("quarter");
   const halfStr = searchParams.get("half");
 
-  const month = monthStr ? Number.parseInt(monthStr, 10) : now.getMonth() + 1;
-  const year = yearStr ? Number.parseInt(yearStr, 10) : now.getFullYear();
-  const quarter = quarterStr ? Number.parseInt(quarterStr, 10) : Math.ceil(month / 3);
-  const half = halfStr ? Number.parseInt(halfStr, 10) : month <= 6 ? 1 : 2;
+  const month = monthStr ? Number(monthStr) : Number(formatDateIST(now).slice(5,7));
+  const year = yearStr ? Number(yearStr) : Number(formatDateIST(now).slice(0,4));
+  const quarter = quarterStr ? Number(quarterStr) : Math.ceil(month / 3);
+  const half = halfStr ? Number(halfStr) : month <= 6 ? 1 : 2;
 
-  if (!Number.isFinite(month) || month < 1 || month > 12) {
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
     return { ok: false, error: "Invalid month parameter (must be 1-12)" };
   }
-  if (!Number.isFinite(year) || year < 2000 || year > 2100) {
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     return { ok: false, error: "Invalid year parameter" };
   }
-  if (!Number.isFinite(quarter) || quarter < 1 || quarter > 4) {
+  if (!Number.isInteger(quarter) || quarter < 1 || quarter > 4) {
     return { ok: false, error: "Invalid quarter parameter (must be 1-4)" };
   }
-  if (!Number.isFinite(half) || (half !== 1 && half !== 2)) {
+  if (!Number.isInteger(half) || (half !== 1 && half !== 2)) {
     return { ok: false, error: "Invalid half parameter (must be 1 or 2)" };
   }
 
@@ -96,7 +96,7 @@ export function parseAnalyticsFiltersFromUrl(url: string):
   const endDate = searchParams.get("endDate") || undefined;
   if (periodMode === "custom") {
     const isoRe = /^\d{4}-\d{2}-\d{2}$/;
-    if (!startDate || !endDate || !isoRe.test(startDate) || !isoRe.test(endDate)) {
+    if (!startDate || !endDate || !isoRe.test(startDate) || !isoRe.test(endDate) || !formatDateIST(startDate) || !formatDateIST(endDate)) {
       return { ok: false, error: "Custom period requires valid startDate and endDate (YYYY-MM-DD)" };
     }
     if (startDate > endDate) {
@@ -783,6 +783,7 @@ export async function computeEnterpriseAnalytics(
   const normalizedRows: Array<{
     record: DetailedMeetingRecord;
     createdAt: Date;
+    sheetId?: string;
     vSub: Date | null;
     vApp: Date | null;
     aSub: Date | null;
@@ -916,6 +917,7 @@ export async function computeEnterpriseAnalytics(
     normalizedRows.push({
       record,
       createdAt: m?.createdAt || rep?.createdAt,
+      sheetId: vSheet?.id,
       vSub: vSheet?.submittedAt || null,
       vApp: vSheet?.approvedAt || null,
       aSub: aRec?.submittedAt || null,
@@ -1338,9 +1340,10 @@ export async function computeEnterpriseAnalytics(
   };
 
   if (role === "ADMIN") {
+    const sheets = periodRows.flatMap(row => row.sheetId ? [row.sheetId] : []);
     const [callAttempts, lockedSheetsCount] = await Promise.all([
       (prisma as any).callAttempt.findMany({
-        where: { createdAt: { gte: globalStartDate, lte: globalEndDate } },
+        where: { verificationSheetId:{in:sheets}, createdAt: { gte: new Date(period.startDateStr+"T00:00:00+05:30"), lte: new Date(period.endDateStr+"T23:59:59.999+05:30") } },
         select: {
           id: true,
           verificationSheetId: true,
@@ -1350,7 +1353,7 @@ export async function computeEnterpriseAnalytics(
         },
       }),
       (prisma as any).verificationSheet.count({
-        where: { status: "COMPLETED", isCallLocked: true },
+        where: { id:{in:sheets}, status: "COMPLETED", isCallLocked: true },
       }),
     ]);
 

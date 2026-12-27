@@ -108,7 +108,8 @@ export function DocumentVideoUploader({
   const handleRemove = () => {
     if (!currentVideo || !onChange) return;
     onChange([]);
-    if (currentVideo.storagePath) {
+    // Only immediately delete unsaved draft uploads; saved records are cleaned up on form commit
+    if (currentVideo.storagePath && !currentVideo.id && currentVideo.storagePath.includes("/draft_")) {
       fetch("/api/media/upload", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },

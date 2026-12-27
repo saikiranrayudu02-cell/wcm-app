@@ -15,8 +15,7 @@ export async function findOrCreateMeetingPerson({
   name,
   phoneNumber,
   notes,
-}: FindOrCreatePersonParams) {
-  const db = prisma as any;
+}: FindOrCreatePersonParams, db: import("@prisma/client").Prisma.TransactionClient = prisma) {
 
   // 1. If explicit personId is given, search by ID first
   if (personId && typeof personId === "string" && personId.trim()) {

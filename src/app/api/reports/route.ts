@@ -27,7 +27,10 @@ export async function GET(request: Request) {
     } else if (role === "ZONE_LEADER") {
       if (!userZone && !userZoneId) return NextResponse.json([]);
       whereClause = {
-        ...(userZoneId ? { leader: { zoneId: userZoneId } } : { leader: { zone: userZone } }),
+        OR: [
+          ...(userZoneId ? [{ leader: { zoneId: userZoneId } }] : [{ leader: { zone: userZone } }]),
+          { leader: { parentZonalLeaderId: userId } },
+        ],
         AND: [
           {
             OR: [
@@ -72,8 +75,19 @@ export async function GET(request: Request) {
     const db = prisma as any;
     const zonePartMap = await buildZonePartMap();
 
-    const dbReports = await db.meetingReport.findMany({
-      where: whereClause,
+    const page = Number(searchParams.get("page") || 1);
+    const size = Number(searchParams.get("limit") || 150);
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(size) || size < 1 || size > 500) {
+      return NextResponse.json({ error: "Invalid pagination" }, { status: 400 });
+    }
+    const paged = searchParams.has("page") || searchParams.has("limit");
+    const result: any[] = [];
+    let cursor: string | undefined;
+
+    while (true) {
+      const dbReports: any[] = await db.meetingReport.findMany({
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        where: whereClause,
       include: {
         leader: {
           select: {
@@ -223,9 +237,7 @@ export async function GET(request: Request) {
         },
       },
       take: 150,
-      orderBy: {
-        createdAt: "desc",
-      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
 
     const reports = dbReports.map((r: any) => {
@@ -312,7 +324,14 @@ export async function GET(request: Request) {
       return true;
     });
 
-    return NextResponse.json(filteredReports);
+      result.push(...filteredReports);
+      if (dbReports.length < 150 || (paged && result.length > page * size)) break;
+      cursor = dbReports[dbReports.length - 1].id;
+    }
+
+    return NextResponse.json(paged ? result.slice((page - 1) * size, page * size) : result, {
+      headers: { "X-Has-More": String(paged && result.length > page * size) },
+    });
   } catch (err) {
     console.error("GET /api/reports error:", err);
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });

@@ -134,7 +134,9 @@ function AdminDashboardContent() {
   
   const [submitting, setSubmitting] = useState(false);
 
+  const usersRequest = React.useRef(0);
   const fetchUsers = async () => {
+    const seq = ++usersRequest.current;
     try {
       setUsersLoading(true);
       const params = new URLSearchParams();
@@ -148,11 +150,13 @@ function AdminDashboardContent() {
       const res = await fetch(`/api/admin/users?${params.toString()}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
+      if (seq !== usersRequest.current) return;
       setUsersList(data);
     } catch (err) {
+      if (seq !== usersRequest.current) return;
       toast.error("Failed to load users list");
     } finally {
-      setUsersLoading(false);
+      if (seq === usersRequest.current) setUsersLoading(false);
     }
   };
 
@@ -254,7 +258,9 @@ function AdminDashboardContent() {
     setShowEditModal(true);
   };
 
+  const reportsRequest = React.useRef(0);
   const fetchReports = async (filters: GeographicFilterState = geoFilters) => {
+    const seq = ++reportsRequest.current;
     try {
       setReportsLoading(true);
       const params = new URLSearchParams();
@@ -266,11 +272,13 @@ function AdminDashboardContent() {
       const res = await fetch(`/api/reports?${params.toString()}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
+      if (seq !== reportsRequest.current) return;
       setReportsList(data);
     } catch (err) {
+      if (seq !== reportsRequest.current) return;
       toast.error("Failed to load reports list");
     } finally {
-      setReportsLoading(false);
+      if (seq === reportsRequest.current) setReportsLoading(false);
     }
   };
 
@@ -306,11 +314,15 @@ function AdminDashboardContent() {
   };
 
   useEffect(() => {
-    fetchUsers();
     fetchReports();
     fetchNotifications();
     fetchConfirmations();
   }, []);
+
+  const requestedReport = searchParams.get("reportId");
+  useEffect(() => {
+    if (requestedReport) void handleOpenReport(encodeURIComponent(requestedReport));
+  }, [requestedReport]);
 
   const handleSendNotification = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -379,19 +391,23 @@ function AdminDashboardContent() {
     }
   };
 
+  const openreportRequest = React.useRef(0);
   const handleOpenReport = async (id: string) => {
+    const seq = ++openreportRequest.current;
     setSelectedReportId(id);
     setDetailLoading(true);
     try {
       const res = await fetch(`/api/reports/${id}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
+      if (seq !== openreportRequest.current) return;
       setReportDetail(data);
     } catch (err) {
+      if (seq !== openreportRequest.current) return;
       toast.error("Failed to load report details");
       setSelectedReportId(null);
     } finally {
-      setDetailLoading(false);
+      if (seq === openreportRequest.current) setDetailLoading(false);
     }
   };
 

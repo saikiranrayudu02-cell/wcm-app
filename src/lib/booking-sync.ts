@@ -47,7 +47,7 @@ export async function syncBookingForVerification(
   if (!existing && parentMeeting?.referenceId) {
     existing = await tx.meetingBooking.findFirst({
       where: {
-        additionalNotes: { contains: `MTG:${parentMeeting.referenceId}` },
+        additionalNotes: { startsWith: `MTG:${parentMeeting.referenceId} |` },
       },
     });
   }

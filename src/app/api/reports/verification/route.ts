@@ -76,6 +76,8 @@ export async function POST(request: Request) {
       );
     }
 
+    if (body.expectedVersion !== undefined && report.version !== body.expectedVersion)
+      return NextResponse.json({error:"Report changed. Reload before saving."},{status:409});
     const result = await saveVerificationForm({
       report,
       user,

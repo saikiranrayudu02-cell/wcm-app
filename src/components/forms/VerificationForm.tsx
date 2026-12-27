@@ -45,6 +45,8 @@ interface VerificationFormProps {
     stayLocation?: string;
   };
   documentMeta?: Partial<DocumentHeaderMeta>;
+  onDirty?: () => void;
+  expectedVersion?: number;
   onSaved?: () => void;
   onSubmitted?: () => void;
 }
@@ -96,6 +98,8 @@ export function VerificationForm({
   initialData,
   prefill,
   documentMeta,
+  onDirty,
+  expectedVersion,
   onSaved,
   onSubmitted,
 }: VerificationFormProps) {
@@ -198,7 +202,7 @@ export function VerificationForm({
     key: K,
     val: VerificationFormData[K]
   ) => {
-    isDirtyRef.current = true;
+    isDirtyRef.current = true; onDirty?.();
     setForm((prev) => ({ ...prev, [key]: val }));
     if (fieldErrors[key as string]) {
       setFieldErrors((prev) => {
@@ -220,7 +224,7 @@ export function VerificationForm({
     key: "numberOfDays" | "expectedAttendance" | "yearsOfMinistry" | "churchMembers" | "workersLeaders",
     val: number | ""
   ) => {
-    isDirtyRef.current = true;
+    isDirtyRef.current = true; onDirty?.();
     if (val === "") {
       setNumericDrafts((prev) => ({ ...prev, [key]: "" }));
       setForm((prev) => ({ ...prev, [key]: 0 }));
@@ -282,6 +286,7 @@ export function VerificationForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          expectedVersion,
           meetingId: meetingReportId,
           submit,
           ...form,
@@ -290,8 +295,8 @@ export function VerificationForm({
       });
       const json = await res.json();
       if (!res.ok) {
-        if (Array.isArray(json.errors)) {
-          setValidationErrors(json.errors);
+        if (Array.isArray((json.errors ?? json.details))) {
+          setValidationErrors((json.errors ?? json.details));
         }
         throw new Error(json.error || "Failed to save Verification Form");
       }
@@ -522,7 +527,7 @@ export function VerificationForm({
                   notes: form.arrangedByNotes || "",
                 }}
                 onChange={(val) => {
-                  isDirtyRef.current = true;
+                  isDirtyRef.current = true; onDirty?.();
                   setForm((prev) => ({
                     ...prev,
                     arrangedByPersonId: val.personId ?? null,

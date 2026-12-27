@@ -28,8 +28,13 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: "wcm-ui-store",
+      version: 1,
+      migrate: (old) => {
+        const { language, sidebarOpen } = (old || {}) as UIState;
+        return { language: language || "en", sidebarOpen: sidebarOpen ?? true };
+      },
       partialize: (state) => ({
-        user: state.user,
+
         language: state.language,
         sidebarOpen: state.sidebarOpen,
       }),

@@ -31,6 +31,8 @@ interface AttendanceFormProps {
   defaultLocation?: string;
   assignedCoordinatorName?: string;
   documentMeta?: Partial<DocumentHeaderMeta>;
+  onDirty?: () => void;
+  expectedVersion?: number;
   onSaved?: () => void;
   onSubmitted?: () => void;
 }
@@ -58,6 +60,8 @@ export function AttendanceForm({
   defaultLocation,
   assignedCoordinatorName,
   documentMeta,
+  onDirty,
+  expectedVersion,
   onSaved,
   onSubmitted,
 }: AttendanceFormProps) {
@@ -127,7 +131,7 @@ export function AttendanceForm({
     key: K,
     val: AttendanceFormData[K]
   ) => {
-    isDirtyRef.current = true;
+    isDirtyRef.current = true; onDirty?.();
     setForm((prev) => ({ ...prev, [key]: val }));
     if (fieldErrors[key as string]) {
       setFieldErrors((prev) => {
@@ -139,7 +143,7 @@ export function AttendanceForm({
   };
 
   const updateCount = (key: "membersAttended" | "pastorsAttended", val: number | "") => {
-    isDirtyRef.current = true;
+    isDirtyRef.current = true; onDirty?.();
     if (val === "") {
       setNumericDrafts((prev) => ({ ...prev, [key]: "" }));
       setForm((prev) => ({ ...prev, [key]: 0 }));
@@ -202,6 +206,7 @@ export function AttendanceForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          expectedVersion,
           meetingId: meetingReportId,
           submit,
           ...form,
@@ -209,7 +214,7 @@ export function AttendanceForm({
       });
       const json = await res.json();
       if (!res.ok) {
-        if (Array.isArray(json.errors)) setValidationErrors(json.errors);
+        if (Array.isArray((json.errors ?? json.details))) setValidationErrors((json.errors ?? json.details));
         throw new Error(json.error || "Failed to save Attendance Register");
       }
 

@@ -23,11 +23,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const category = searchParams.get("category")?.toUpperCase();
     const unreadOnly = searchParams.get("unreadOnly") === "true";
-    const takeParam = Math.min(100, Math.max(1, Number(searchParams.get("limit") || 40)));
+    const limit = Number(searchParams.get("limit") || 40);
+    const takeParam = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 40;
 
     // All users see notifications sent TO them OR sent BY them
     const notifications = await prisma.notification.findMany({
       where: {
+        ...(searchParams.get("inbox") === "true" ? {recipientId:currentUser.id} : {}),
         OR: [
           { recipientId: currentUser.id },
           { senderId: currentUser.id },
@@ -55,10 +57,11 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json(notifications);
+    const unread = await prisma.notification.count({where:{recipientId:currentUser.id,read:false}});
+    return NextResponse.json(notifications,{headers:{"X-Unread-Count":String(unread),"Cache-Control":"private, no-store"}});
   } catch (err) {
     console.warn("GET /api/notifications error:", err);
-    return NextResponse.json([], { status: 200 });
+    return NextResponse.json({error:"Notifications unavailable"}, { status: 503 });
   }
 }
 

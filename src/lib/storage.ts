@@ -109,16 +109,9 @@ export async function uploadToStorage(
   const resolvedFileName =
     fileName || storagePath.split("/").pop() || "upload-file";
 
-  const saved = await (prisma as any).storedMedia.upsert({
-    where: { storagePath },
-    create: {
+  const saved = await (prisma as any).storedMedia.create({
+    data: {
       storagePath,
-      fileName: resolvedFileName,
-      mimeType: contentType || "application/octet-stream",
-      fileSize: bytes.length,
-      data: bytes,
-    },
-    update: {
       fileName: resolvedFileName,
       mimeType: contentType || "application/octet-stream",
       fileSize: bytes.length,
@@ -134,18 +127,6 @@ export async function uploadToStorage(
     path: saved.storagePath,
     publicUrl: `/api/media/file/${saved.id}`,
   };
-}
-
-export async function deleteFromStorage(storagePath: string): Promise<boolean> {
-  try {
-    await (prisma as any).storedMedia.deleteMany({
-      where: { storagePath },
-    });
-    return true;
-  } catch (err) {
-    console.warn("Neon DB media deletion warning:", err);
-    return false;
-  }
 }
 
 export function resolveMediaMimeType(
@@ -185,23 +166,42 @@ export function resolveMediaMimeType(
   }
 }
 
-export function buildRangeMediaResponse(
+export async function deleteFromStorage(storagePath: string): Promise<boolean> {
+  try {
+    const res = await prisma.storedMedia.deleteMany({
+      where: { storagePath },
+    });
+    return res.count > 0;
+  } catch (err) {
+    console.warn("deleteFromStorage failed:", err);
+    return false;
+  }
+}
+
+export async function buildRangeMediaResponse(
   request: Request,
-  bytes: Buffer,
+  media: {id:string; fileSize:number},
   options: {
     fileName?: string | null;
     mimeType?: string | null;
     download?: boolean;
     cacheControl?: string;
   }
-): Response {
+): Promise<Response> {
   const rawFileName = (options.fileName || "file").replace(/[\r\n"]/g, "");
   const asciiFallback = rawFileName.replace(/[^\x20-\x7E]/g, "_") || "file";
   const encodedFileName = encodeURIComponent(rawFileName);
   const contentType = resolveMediaMimeType(options.mimeType, options.fileName);
   const disposition = `${options.download ? "attachment" : "inline"}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFileName}`;
-  const cacheControl = options.cacheControl || "private, max-age=31536000, immutable";
-  const total = bytes.length;
+  const cacheControl = options.cacheControl || "private, no-store";
+  const total = media.fileSize;
+  const read = async (start: number, end: number) => {
+    const [row] = await prisma.$queryRaw<{chunk:Buffer}[]>`
+      SELECT substring(data FROM ${start+1}::int FOR ${end-start}::int) AS chunk
+      FROM stored_media WHERE id = ${media.id}`;
+    if (!row || row.chunk.length !== end-start) throw new Error("Incomplete media");
+    return new Uint8Array(row.chunk);
+  };
 
   const baseHeaders: Record<string, string> = {
     "Content-Type": contentType,
@@ -253,8 +253,8 @@ export function buildRangeMediaResponse(
     }
 
     end = Math.min(end, total - 1);
-    const chunk = bytes.subarray(start, end + 1);
-    return new Response(new Uint8Array(chunk), {
+    const chunk = await read(start, end + 1);
+    return new Response(chunk, {
       status: 206,
       headers: {
         ...baseHeaders,
@@ -264,7 +264,7 @@ export function buildRangeMediaResponse(
     });
   }
 
-  return new Response(new Uint8Array(bytes), {
+  return new Response(await read(0,total), {
     status: 200,
     headers: {
       ...baseHeaders,

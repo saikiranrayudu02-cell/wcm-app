@@ -1,3 +1,7 @@
+import { reportState } from "../src/lib/report-state";
+import { providerStatus } from "../src/lib/call-state";
+import { parseScheduledDateKeyIST } from "../src/components/calendar/utils";
+import { parseAnalyticsFiltersFromUrl } from "../src/lib/analytics-engine";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -213,6 +217,27 @@ test("Calendar immediate reservation, hold logic, and dynamic leader discovery c
 
   const recordingProxy = readRepoFile("src/app/api/v1/recording/[id]/route.ts");
   assert.ok(recordingProxy.includes('requireActiveSession(["ADMIN"])'));
+});
+
+test("Calendar preserves IST and rejects impossible dates", () => {
+  assert.equal(parseScheduledDateKeyIST("31/04/2026"), "");
+  assert.equal(parseScheduledDateKeyIST("29/02/2024"), "2024-02-29");
+  assert.equal(parseScheduledDateKeyIST("2026-02-30"), "");
+  assert.equal(parseScheduledDateKeyIST("2026-12-24T18:30:00Z"), "2026-12-25");
+});
+test("Report status uses all forms, regardless of review order", () => {
+  assert.equal(reportState(["COMPLETED","FORWARDED_TO_ADMIN","SUBMITTED"]), "ADMIN_REVIEW");
+  assert.equal(reportState(["REJECTED","COMPLETED","FORWARDED_TO_STATE"]), "REJECTED");
+  assert.equal(reportState(["COMPLETED","COMPLETED","COMPLETED"]), "APPROVED");
+});
+test("Unrecognized calls never count as completed", () => {
+  for (const raw of ["",null,undefined,"pending"]) assert.equal(providerStatus(raw), null);
+  assert.equal(providerStatus("no-answer"), "NO_ANSWER");
+  assert.equal(providerStatus("completed"), "COMPLETED");
+});
+test("Analytics validates real calendar dates and whole months", () => {
+  for (const query of ["month=2.5","month=3z","periodMode=custom&startDate=2026-02-30&endDate=2026-03-01"])
+    assert.equal(parseAnalyticsFiltersFromUrl("http://localhost/?"+query).ok,false);
 });
 
 console.log(`\n✅ All ${passed} regression tests passed.`);

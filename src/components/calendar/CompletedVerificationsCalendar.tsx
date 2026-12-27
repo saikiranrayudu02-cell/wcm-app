@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import type {
   CalendarBooking,
@@ -43,11 +43,25 @@ export function CompletedVerificationsCalendar({
     refreshAll,
   } = useCalendarData(onRefreshVerifications);
 
-  const todayKey = useMemo(() => getTodayISTKey(), []);
-  const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
+  const [todayKey, setTodayKey] = useState(getTodayISTKey);
+  const [currentDate, setCurrentDate] = useState<Date>(() => new Date(todayKey+"T12:00:00"));
   const [viewMode, setViewMode] = useState<CalendarViewMode>("month");
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [mobileSelectedDateKey, setMobileSelectedDateKey] = useState<string>(todayKey);
+  useEffect(() => {
+    const refresh = () => {
+      const next = getTodayISTKey();
+      if (next === todayKey) return;
+      if (mobileSelectedDateKey === todayKey && !selectedDateKey) {
+        setMobileSelectedDateKey(next);
+        setCurrentDate(new Date(next+"T12:00:00"));
+      }
+      setTodayKey(next);
+    };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [todayKey, mobileSelectedDateKey, selectedDateKey]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -277,6 +291,18 @@ export function CompletedVerificationsCalendar({
     return days;
   }, [year, month]);
 
+  function navigate(direction: number) {
+    if (viewMode === "month") {
+      setCurrentDate(new Date(year, month + direction, 1));
+      return;
+    }
+    const anchor = new Date((selectedDateKey || mobileSelectedDateKey || todayKey)+"T12:00:00");
+    anchor.setDate(anchor.getDate()+7*direction);
+    setSelectedDateKey(null);
+    setMobileSelectedDateKey([anchor.getFullYear(),String(anchor.getMonth()+1).padStart(2,"0"),String(anchor.getDate()).padStart(2,"0")].join("-"));
+    setCurrentDate(anchor);
+  }
+
   // Current week slice (7 days containing mobileSelectedDateKey or today)
   const weekDays: CalendarDay[] = useMemo(() => {
     const anchorKey = selectedDateKey || mobileSelectedDateKey || todayKey;
@@ -299,10 +325,11 @@ export function CompletedVerificationsCalendar({
     <div className="space-y-4 text-left">
       <CalendarToolbar
         monthLabel={`${MONTH_NAMES[month]} ${year}`}
-        onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
-        onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
+        onPrev={() => navigate(-1)}
+        onNext={() => navigate(1)}
         onToday={() => {
-          setCurrentDate(new Date());
+          setSelectedDateKey(null);
+          setCurrentDate(new Date(todayKey+"T12:00:00"));
           setMobileSelectedDateKey(todayKey);
         }}
         viewMode={viewMode}

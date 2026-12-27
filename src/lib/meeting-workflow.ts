@@ -1,9 +1,14 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { AuthenticatedUser } from "@/lib/auth-guards";
-import { formatDateIST } from "@/lib/date-ist";
+import { formatDateIST, parseAuthoritativeDateIST } from "@/lib/date-ist";
+import { reportState } from "@/lib/report-state";
 import { parseGeographicLocation } from "@/lib/geographic";
-import { syncVerificationMedia, syncEvaluationMedia } from "@/lib/media-sync";
+import {
+  syncVerificationMedia,
+  syncEvaluationMedia,
+  executePostCommitMediaCleanup,
+} from "@/lib/media-sync";
 import { findOrCreateMeetingPerson } from "@/lib/person-service";
 import { syncBookingForVerification } from "@/lib/booking-sync";
 import {
@@ -388,8 +393,10 @@ export async function initializeMeetingWorkflow(params: {
 function safeInt(val: any): number | undefined {
   if (val === undefined || val === null || val === "") return undefined;
   const n = Number(val);
-  if (!Number.isFinite(n)) return undefined;
-  return Math.trunc(n);
+  if (!Number.isSafeInteger(n) || n < 0 || n > 2147483647) {
+    throw new WorkflowError("Invalid count", 400);
+  }
+  return n;
 }
 
 function safeBool(val: any): boolean | undefined {
@@ -424,6 +431,61 @@ export function assertCoordinatorCanEditReport(user: AuthenticatedUser, report: 
       `Cannot modify forms for a meeting with status ${report.meetingAssignment.status}.`,
       400
     );
+  }
+}
+
+type DraftTx = import("@prisma/client").Prisma.TransactionClient;
+
+async function validateMediaOwnership(
+  tx: DraftTx,
+  items: MediaItem[],
+  existing: MediaItem[],
+  reportId: string,
+  userId: string,
+  evaluation: boolean
+) {
+  for (const item of items) {
+    if (existing.some((old) => old.storagePath === item.storagePath && old.fileUrl === item.fileUrl)) {
+      continue;
+    }
+    const [folder, owner] = (item.storagePath || "").split("/");
+    const expected = evaluation
+      ? item.mediaType === "VIDEO"
+        ? "evaluation-videos"
+        : "evaluation-images"
+      : "verification-images";
+    if (folder !== expected || (owner !== reportId && owner !== "draft_" + userId)) {
+      throw new WorkflowError("Invalid media owner", 403);
+    }
+    const file = await tx.storedMedia.findUnique({
+      where: { storagePath: item.storagePath },
+      select: { id: true, fileSize: true, mimeType: true, fileName: true },
+    });
+    if (!file || item.fileUrl !== "/api/media/file/" + file.id) {
+      throw new WorkflowError("Invalid media reference", 400);
+    }
+    Object.assign(item, { fileSize: file.fileSize, mimeType: file.mimeType, fileName: file.fileName });
+  }
+}
+
+export async function lockDraft(tx: DraftTx, report: any, user: AuthenticatedUser) {
+  assertCoordinatorCanEditReport(user, report);
+  const lock = await tx.meetingReport.updateMany({
+    where: { id: report.id, version: report.version, leaderId: user.id },
+    data: { version: { increment: 1 } },
+  });
+  if (
+    !lock.count ||
+    !(await tx.meeting.findFirst({
+      where: {
+        meetingReportId: report.id,
+        currentAssigneeId: user.id,
+        status: { notIn: ["CANCELLED", "COMPLETED"] },
+      },
+      select: { id: true },
+    }))
+  ) {
+    throw new WorkflowError("Meeting changed or cancelled. Reload before saving.", 409);
   }
 }
 
@@ -500,161 +562,178 @@ export async function saveVerificationForm(params: {
     throw new WorkflowError("Maximum of 5 Verification Images allowed.", 400);
   }
 
-  // Persist VerificationSheet first (without setting SUBMITTED until media sync succeeds)
-  const savedSheet = await (prisma as any).verificationSheet.upsert({
-    where: { meetingReportId: report.id },
-    create: {
-      meetingReportId: report.id,
-      status: "PENDING",
-      convenerName: vData.convenerName || report.meetingAssignment?.organizerName || "",
-      churchMinistryName: vData.churchMinistryName || "",
-      stateDistrictCity:
-        vData.stateDistrictCity ||
-        `${report.meetingAssignment?.state || ""}, ${report.meetingAssignment?.district || ""}`,
-      state: geo?.state || report.meetingAssignment?.state || null,
-      zone: geo?.zone || null,
-      district: geo?.district || report.meetingAssignment?.district || null,
-      part: geo?.part || null,
-      meetingSession: vData.meetingSession || report.meetingAssignment?.meetingSession || "Morning",
-      travelMode: vData.travelMode || report.meetingAssignment?.travelMode || "Car",
-      travelOtherDetails: vData.travelOtherDetails || null,
-      stayLocation: vData.stayLocation || report.meetingAssignment?.stayLocation || null,
-      arrangedByPersonId: person ? person.id : vData.arrangedByPersonId || null,
-      arrangedByName: person ? person.name : vData.arrangedByName || null,
-      arrangedByPhone: person ? person.phoneNumber : vData.arrangedByPhone || null,
-      arrangedByNotes: person ? person.notes : vData.arrangedByNotes || null,
-      contactNumber: vData.contactNumber || report.meetingAssignment?.organizerPhone || "",
-      meetingDates: trimmedMeetingDates || authoritativeMeetingDateStr || "",
-      numberOfDays: safeInt(vData.numberOfDays) ?? 1,
-      expectedAttendance: safeInt(vData.expectedAttendance) ?? 0,
-      yearsOfMinistry: safeInt(vData.yearsOfMinistry) ?? 0,
-      churchMembers: safeInt(vData.churchMembers) ?? 0,
-      workersLeaders: safeInt(vData.workersLeaders) ?? 0,
-      knowAboutWcm: vData.knowAboutWcm || "YouTube Messages",
-      readWcmBooks: safeBool(vData.readWcmBooks) ?? false,
-      attendedProphetMeeting: safeBool(vData.attendedProphetMeeting) ?? false,
-      meetingHallStage: vData.meetingHallStage || "Good",
-      soundSystem: vData.soundSystem || "Good",
-      accommodationTeam: vData.accommodationTeam || "Arranged",
-      volunteerSupport: vData.volunteerSupport || "Strong",
-    },
-    update: {
-      convenerName: vData.convenerName !== undefined ? vData.convenerName : undefined,
-      churchMinistryName:
-        vData.churchMinistryName !== undefined ? vData.churchMinistryName : undefined,
-      stateDistrictCity:
-        vData.stateDistrictCity !== undefined ? vData.stateDistrictCity : undefined,
-      state: geo ? geo.state : undefined,
-      zone: geo ? geo.zone : undefined,
-      district: geo ? geo.district : undefined,
-      part: geo ? geo.part : undefined,
-      meetingSession: vData.meetingSession !== undefined ? vData.meetingSession : undefined,
-      travelMode: vData.travelMode !== undefined ? vData.travelMode : undefined,
-      travelOtherDetails:
-        vData.travelOtherDetails !== undefined ? vData.travelOtherDetails : undefined,
-      stayLocation: vData.stayLocation !== undefined ? vData.stayLocation : undefined,
-      arrangedByPersonId:
-        person
-          ? person.id
-          : vData.arrangedByPersonId !== undefined
-          ? vData.arrangedByPersonId
-          : undefined,
-      arrangedByName:
-        person
-          ? person.name
-          : vData.arrangedByName !== undefined
-          ? vData.arrangedByName
-          : undefined,
-      arrangedByPhone:
-        person
-          ? person.phoneNumber
-          : vData.arrangedByPhone !== undefined
-          ? vData.arrangedByPhone
-          : undefined,
-      arrangedByNotes:
-        person
-          ? person.notes
-          : vData.arrangedByNotes !== undefined
-          ? vData.arrangedByNotes
-          : undefined,
-      contactNumber: vData.contactNumber !== undefined ? vData.contactNumber : undefined,
-      meetingDates:
-        vData.meetingDates !== undefined
-          ? trimmedMeetingDates || authoritativeMeetingDateStr || ""
-          : undefined,
-      numberOfDays: safeInt(vData.numberOfDays),
-      expectedAttendance: safeInt(vData.expectedAttendance),
-      yearsOfMinistry: safeInt(vData.yearsOfMinistry),
-      churchMembers: safeInt(vData.churchMembers),
-      workersLeaders: safeInt(vData.workersLeaders),
-      knowAboutWcm: vData.knowAboutWcm !== undefined ? vData.knowAboutWcm : undefined,
-      readWcmBooks: safeBool(vData.readWcmBooks),
-      attendedProphetMeeting: safeBool(vData.attendedProphetMeeting),
-      meetingHallStage: vData.meetingHallStage !== undefined ? vData.meetingHallStage : undefined,
-      soundSystem: vData.soundSystem !== undefined ? vData.soundSystem : undefined,
-      accommodationTeam:
-        vData.accommodationTeam !== undefined ? vData.accommodationTeam : undefined,
-      volunteerSupport: vData.volunteerSupport !== undefined ? vData.volunteerSupport : undefined,
-    },
-  });
-
-  // Synchronize media BEFORE transitioning to SUBMITTED (fail loudly if media persistence fails!)
-  if (mediaList !== undefined) {
-    await syncVerificationMedia(savedSheet.id, mediaList);
-  }
-
   const now = new Date();
-  let finalStatus = savedSheet.status;
-
-  if (submit) {
-    const upd = await (prisma as any).verificationSheet.updateMany({
-      where: {
-        meetingReportId: report.id,
-        status: { in: ["PENDING", "REJECTED"] },
-      },
-      data: {
-        status: "SUBMITTED",
-        submittedAt: now,
-        rejectedAt: null,
-      },
-    });
-    if (upd.count !== 1) {
-      throw new WorkflowError("Verification Form was already submitted.", 409);
-    }
-    finalStatus = "SUBMITTED";
-
-    await (prisma as any).meetingReport.update({
-      where: { id: report.id },
-      data: {
-        status: "SUBMITTED",
-        submittedAt: report.submittedAt || now,
-        version: report.version + 1,
-        title: vData.churchMinistryName?.trim() || undefined,
-      },
-    });
-  }
-
   const actorName = user.username || user.name || "Coordinator";
-  await (prisma as any).reportAuditLog.create({
-    data: {
-      meetingReportId: report.id,
-      actorId: user.id,
-      action: submit ? "VERIFICATION_SUBMITTED" : "VERIFICATION_SAVED",
-      details: submit
-        ? `Verification Form submitted for review by ${actorName}`
-        : `Verification Form draft saved by ${actorName}`,
-      formType: "VERIFICATION",
-    },
-  });
+  const { savedSheet, finalStatus, removedStoragePaths } = await prisma.$transaction(
+    async (tx: any) => {
+      await lockDraft(tx, report, user);
+      const sheet = await tx.verificationSheet.upsert({
+        where: { meetingReportId: report.id },
+        create: {
+          meetingReportId: report.id,
+          status: "PENDING",
+          convenerName: vData.convenerName || report.meetingAssignment?.organizerName || "",
+          churchMinistryName: vData.churchMinistryName || "",
+          stateDistrictCity:
+            vData.stateDistrictCity ||
+            `${report.meetingAssignment?.state || ""}, ${report.meetingAssignment?.district || ""}`,
+          state: geo?.state || report.meetingAssignment?.state || null,
+          zone: geo?.zone || null,
+          district: geo?.district || report.meetingAssignment?.district || null,
+          part: geo?.part || null,
+          meetingSession: vData.meetingSession || report.meetingAssignment?.meetingSession || "Morning",
+          travelMode: vData.travelMode || report.meetingAssignment?.travelMode || "Car",
+          travelOtherDetails: vData.travelOtherDetails || null,
+          stayLocation: vData.stayLocation || report.meetingAssignment?.stayLocation || null,
+          arrangedByPersonId: person ? person.id : vData.arrangedByPersonId || null,
+          arrangedByName: person ? person.name : vData.arrangedByName || null,
+          arrangedByPhone: person ? person.phoneNumber : vData.arrangedByPhone || null,
+          arrangedByNotes: person ? person.notes : vData.arrangedByNotes || null,
+          contactNumber: vData.contactNumber || report.meetingAssignment?.organizerPhone || "",
+          meetingDates: trimmedMeetingDates || authoritativeMeetingDateStr || "",
+          numberOfDays: safeInt(vData.numberOfDays) ?? 1,
+          expectedAttendance: safeInt(vData.expectedAttendance) ?? 0,
+          yearsOfMinistry: safeInt(vData.yearsOfMinistry) ?? 0,
+          churchMembers: safeInt(vData.churchMembers) ?? 0,
+          workersLeaders: safeInt(vData.workersLeaders) ?? 0,
+          knowAboutWcm: vData.knowAboutWcm || "YouTube Messages",
+          readWcmBooks: safeBool(vData.readWcmBooks) ?? false,
+          attendedProphetMeeting: safeBool(vData.attendedProphetMeeting) ?? false,
+          meetingHallStage: vData.meetingHallStage || "Good",
+          soundSystem: vData.soundSystem || "Good",
+          accommodationTeam: vData.accommodationTeam || "Arranged",
+          volunteerSupport: vData.volunteerSupport || "Strong",
+        },
+        update: {
+          convenerName: vData.convenerName !== undefined ? vData.convenerName : undefined,
+          churchMinistryName:
+            vData.churchMinistryName !== undefined ? vData.churchMinistryName : undefined,
+          stateDistrictCity:
+            vData.stateDistrictCity !== undefined ? vData.stateDistrictCity : undefined,
+          state: geo ? geo.state : undefined,
+          zone: geo ? geo.zone : undefined,
+          district: geo ? geo.district : undefined,
+          part: geo ? geo.part : undefined,
+          meetingSession: vData.meetingSession !== undefined ? vData.meetingSession : undefined,
+          travelMode: vData.travelMode !== undefined ? vData.travelMode : undefined,
+          travelOtherDetails:
+            vData.travelOtherDetails !== undefined ? vData.travelOtherDetails : undefined,
+          stayLocation: vData.stayLocation !== undefined ? vData.stayLocation : undefined,
+          arrangedByPersonId:
+            person
+              ? person.id
+              : vData.arrangedByPersonId !== undefined
+              ? vData.arrangedByPersonId
+              : undefined,
+          arrangedByName:
+            person
+              ? person.name
+              : vData.arrangedByName !== undefined
+              ? vData.arrangedByName
+              : undefined,
+          arrangedByPhone:
+            person
+              ? person.phoneNumber
+              : vData.arrangedByPhone !== undefined
+              ? vData.arrangedByPhone
+              : undefined,
+          arrangedByNotes:
+            person
+              ? person.notes
+              : vData.arrangedByNotes !== undefined
+              ? vData.arrangedByNotes
+              : undefined,
+          contactNumber: vData.contactNumber !== undefined ? vData.contactNumber : undefined,
+          meetingDates:
+            vData.meetingDates !== undefined
+              ? trimmedMeetingDates || authoritativeMeetingDateStr || ""
+              : undefined,
+          numberOfDays: safeInt(vData.numberOfDays),
+          expectedAttendance: safeInt(vData.expectedAttendance),
+          yearsOfMinistry: safeInt(vData.yearsOfMinistry),
+          churchMembers: safeInt(vData.churchMembers),
+          workersLeaders: safeInt(vData.workersLeaders),
+          knowAboutWcm: vData.knowAboutWcm !== undefined ? vData.knowAboutWcm : undefined,
+          readWcmBooks: safeBool(vData.readWcmBooks),
+          attendedProphetMeeting: safeBool(vData.attendedProphetMeeting),
+          meetingHallStage: vData.meetingHallStage !== undefined ? vData.meetingHallStage : undefined,
+          soundSystem: vData.soundSystem !== undefined ? vData.soundSystem : undefined,
+          accommodationTeam:
+            vData.accommodationTeam !== undefined ? vData.accommodationTeam : undefined,
+          volunteerSupport: vData.volunteerSupport !== undefined ? vData.volunteerSupport : undefined,
+        },
+      });
 
-  // Update the single linked MeetingBooking (never creates a duplicate booking)
-  await syncBookingForVerification(prisma, {
-    verificationSheet: { ...savedSheet, status: finalStatus },
-    meetingReport: { id: report.id, reportId: report.reportId },
-    parentMeeting: report.meetingAssignment,
-    actorId: user.id,
-    isApproved: finalStatus === "COMPLETED",
-  });
+      let removedPaths: string[] = [];
+      if (mediaList !== undefined) {
+        await validateMediaOwnership(
+          tx,
+          mediaList,
+          report.verificationSheet?.media || [],
+          report.id,
+          user.id,
+          false
+        );
+        const syncRes = await syncVerificationMedia(sheet.id, mediaList, tx);
+        removedPaths = syncRes.removedStoragePaths;
+      }
+
+      let statusAfter = sheet.status;
+      if (submit) {
+        const upd = await tx.verificationSheet.updateMany({
+          where: {
+            meetingReportId: report.id,
+            status: { in: ["PENDING", "REJECTED"] },
+          },
+          data: {
+            status: "SUBMITTED",
+            submittedAt: now,
+            rejectedAt: null,
+          },
+        });
+        if (upd.count !== 1) {
+          throw new WorkflowError("Verification Form was already submitted.", 409);
+        }
+        statusAfter = "SUBMITTED";
+
+        await tx.meetingReport.update({
+          where: { id: report.id },
+          data: {
+            status: "SUBMITTED",
+            submittedAt: report.submittedAt || now,
+            title: vData.churchMinistryName?.trim() || undefined,
+          },
+        });
+      }
+
+      await tx.reportAuditLog.create({
+        data: {
+          meetingReportId: report.id,
+          actorId: user.id,
+          action: submit ? "VERIFICATION_SUBMITTED" : "VERIFICATION_SAVED",
+          details: submit
+            ? `Verification Form submitted for review by ${actorName}`
+            : `Verification Form draft saved by ${actorName}`,
+          formType: "VERIFICATION",
+        },
+      });
+
+      await syncBookingForVerification(tx, {
+        verificationSheet: { ...sheet, status: statusAfter },
+        meetingReport: { id: report.id, reportId: report.reportId },
+        parentMeeting: report.meetingAssignment,
+        actorId: user.id,
+        isApproved: statusAfter === "COMPLETED",
+      });
+
+      return { savedSheet: sheet, finalStatus: statusAfter, removedStoragePaths: removedPaths };
+    }
+  );
+
+  // Post-commit storage cleanup (never inside transaction)
+  if (removedStoragePaths.length > 0) {
+    await executePostCommitMediaCleanup(removedStoragePaths);
+  }
 
   if (submit) {
     const zlIds = await resolveZoneLeadersForGeo({
@@ -735,78 +814,87 @@ export async function saveAttendanceForm(params: {
   }
 
   const now = new Date();
-  const parsedDate = aData.date
-    ? new Date(aData.date)
+  const parsedDateInfo = aData.date
+    ? parseAuthoritativeDateIST(String(aData.date))
     : defaultDateStr
-    ? new Date(`${defaultDateStr}T00:00:00+05:30`)
-    : new Date();
-  if (isNaN(parsedDate.getTime())) {
-    throw new WorkflowError("Invalid attendance date format.", 400);
+    ? parseAuthoritativeDateIST(defaultDateStr)
+    : null;
+  if (aData.date && !parsedDateInfo) {
+    throw new WorkflowError("Invalid form date", 400);
   }
-
-  const savedRecord = await (prisma as any).attendanceRecord.upsert({
-    where: { meetingReportId: report.id },
-    create: {
-      meetingReportId: report.id,
-      status: "PENDING",
-      date: parsedDate,
-      location: aData.location || report.verificationSheet?.stateDistrictCity || "",
-      fieldExecuter: aData.fieldExecuter || "",
-      coordinator: aData.coordinator || user.name || user.username || "",
-      membersAttended: membersVal ?? 0,
-      pastorsAttended: pastorsVal ?? 0,
-      remarks: aData.remarks || "",
-    },
-    update: {
-      date: aData.date ? parsedDate : undefined,
-      location: aData.location !== undefined ? aData.location : undefined,
-      fieldExecuter: aData.fieldExecuter !== undefined ? aData.fieldExecuter : undefined,
-      coordinator: aData.coordinator !== undefined ? aData.coordinator : undefined,
-      membersAttended: membersVal,
-      pastorsAttended: pastorsVal,
-      remarks: aData.remarks !== undefined ? aData.remarks : undefined,
-    },
-  });
-
-  if (submit) {
-    const upd = await (prisma as any).attendanceRecord.updateMany({
-      where: {
-        meetingReportId: report.id,
-        status: { in: ["PENDING", "REJECTED"] },
-      },
-      data: {
-        status: "SUBMITTED",
-        submittedAt: now,
-        rejectedAt: null,
-      },
-    });
-    if (upd.count !== 1) {
-      throw new WorkflowError("Attendance Form was already submitted.", 409);
-    }
-    savedRecord.status = "SUBMITTED";
-    savedRecord.submittedAt = now;
-    savedRecord.rejectedAt = null;
-    await (prisma as any).meetingReport.update({
-      where: { id: report.id },
-      data: {
-        status: "SUBMITTED",
-        submittedAt: report.submittedAt || now,
-        version: report.version + 1,
-      },
-    });
-  }
-
+  const parsedDate = parsedDateInfo ? parsedDateInfo.date : new Date();
   const actorName = user.username || user.name || "Coordinator";
-  await (prisma as any).reportAuditLog.create({
-    data: {
-      meetingReportId: report.id,
-      actorId: user.id,
-      action: submit ? "ATTENDANCE_SUBMITTED" : "ATTENDANCE_SAVED",
-      details: submit
-        ? `Attendance Form submitted for review by ${actorName}`
-        : `Attendance Form draft saved by ${actorName}`,
-      formType: "ATTENDANCE",
-    },
+
+  const savedRecord = await prisma.$transaction(async (tx: any) => {
+    await lockDraft(tx, report, user);
+    const rec = await tx.attendanceRecord.upsert({
+      where: { meetingReportId: report.id },
+      create: {
+        meetingReportId: report.id,
+        status: "PENDING",
+        date: parsedDate,
+        location: aData.location || report.verificationSheet?.stateDistrictCity || "",
+        fieldExecuter: aData.fieldExecuter || "",
+        coordinator: aData.coordinator || user.name || user.username || "",
+        membersAttended: membersVal ?? 0,
+        pastorsAttended: pastorsVal ?? 0,
+        remarks: aData.remarks || "",
+      },
+      update: {
+        date: aData.date ? parsedDate : undefined,
+        location: aData.location !== undefined ? aData.location : undefined,
+        fieldExecuter: aData.fieldExecuter !== undefined ? aData.fieldExecuter : undefined,
+        coordinator: aData.coordinator !== undefined ? aData.coordinator : undefined,
+        membersAttended: membersVal,
+        pastorsAttended: pastorsVal,
+        remarks: aData.remarks !== undefined ? aData.remarks : undefined,
+      },
+    });
+
+    if (submit) {
+      const upd = await tx.attendanceRecord.updateMany({
+        where: {
+          meetingReportId: report.id,
+          status: { in: ["PENDING", "REJECTED"] },
+        },
+        data: {
+          status: "SUBMITTED",
+          submittedAt: now,
+          rejectedAt: null,
+        },
+      });
+      if (upd.count !== 1) {
+        throw new WorkflowError("Attendance Form was already submitted.", 409);
+      }
+      rec.status = "SUBMITTED";
+      rec.submittedAt = now;
+      rec.rejectedAt = null;
+      await tx.meetingReport.update({
+        where: { id: report.id },
+        data: {
+          status: reportState([
+            report.verificationSheet?.status,
+            "SUBMITTED",
+            report.afterMeetingReport?.status,
+          ]),
+          submittedAt: report.submittedAt || now,
+        },
+      });
+    }
+
+    await tx.reportAuditLog.create({
+      data: {
+        meetingReportId: report.id,
+        actorId: user.id,
+        action: submit ? "ATTENDANCE_SUBMITTED" : "ATTENDANCE_SAVED",
+        details: submit
+          ? `Attendance Form submitted for review by ${actorName}`
+          : `Attendance Form draft saved by ${actorName}`,
+        formType: "ATTENDANCE",
+      },
+    });
+
+    return rec;
   });
 
   if (submit) {
@@ -893,112 +981,129 @@ export async function saveEvaluationForm(params: {
     throw new WorkflowError("Maximum of 5 Evaluation Images allowed.", 400);
   }
 
-  const savedEval = await (prisma as any).afterMeetingReport.upsert({
-    where: { meetingReportId: report.id },
-    create: {
-      meetingReportId: report.id,
-      status: "PENDING",
-      overallMeetingOutcome: rData.overallMeetingOutcome || "Good",
-      congregationResponse: rData.congregationResponse || "Positive & Engaged",
-      continueFellowship: safeBool(rData.continueFellowship) ?? true,
-      futureOpportunities: Array.isArray(rData.futureOpportunities)
-        ? rData.futureOpportunities
-        : [],
-      localChurchInfluence: rData.localChurchInfluence || "Medium",
-      networkOfPastors: rData.networkOfPastors || "Moderate",
-      strengthsObserved: rData.strengthsObserved || "",
-      challengesObserved: rData.challengesObserved || "",
-      opportunityForWcm: rData.opportunityForWcm || "",
-      coordinatorName: rData.coordinatorName || user.name || user.username || "",
-      designation: rData.designation || "Coordinator",
-      signature: rData.signature || "",
-      submissionDate: (() => {
-        if (!rData.submissionDate) return new Date();
-        const d = new Date(rData.submissionDate);
-        if (isNaN(d.getTime())) throw new WorkflowError("Invalid submission date format.", 400);
-        return d;
-      })(),
-      followingWcmMembersCount: membersCount ?? 0,
-    },
-    update: {
-      overallMeetingOutcome:
-        rData.overallMeetingOutcome !== undefined ? rData.overallMeetingOutcome : undefined,
-      congregationResponse:
-        rData.congregationResponse !== undefined ? rData.congregationResponse : undefined,
-      continueFellowship: safeBool(rData.continueFellowship),
-      futureOpportunities: Array.isArray(rData.futureOpportunities)
-        ? rData.futureOpportunities
-        : undefined,
-      localChurchInfluence:
-        rData.localChurchInfluence !== undefined ? rData.localChurchInfluence : undefined,
-      networkOfPastors:
-        rData.networkOfPastors !== undefined ? rData.networkOfPastors : undefined,
-      strengthsObserved:
-        rData.strengthsObserved !== undefined ? rData.strengthsObserved : undefined,
-      challengesObserved:
-        rData.challengesObserved !== undefined ? rData.challengesObserved : undefined,
-      opportunityForWcm:
-        rData.opportunityForWcm !== undefined ? rData.opportunityForWcm : undefined,
-      coordinatorName: rData.coordinatorName !== undefined ? rData.coordinatorName : undefined,
-      designation: rData.designation !== undefined ? rData.designation : undefined,
-      signature: rData.signature !== undefined ? rData.signature : undefined,
-      submissionDate: (() => {
-        if (!rData.submissionDate) return undefined;
-        const d = new Date(rData.submissionDate);
-        if (isNaN(d.getTime())) throw new WorkflowError("Invalid submission date format.", 400);
-        return d;
-      })(),
-      followingWcmMembersCount: membersCount,
-    },
-  });
-
-  // Synchronize Evaluation Media BEFORE transitioning status to SUBMITTED
-  if (mediaList !== undefined) {
-    await syncEvaluationMedia(savedEval.id, mediaList);
-  }
+  const parsedSubmissionDate = (() => {
+    if (!rData.submissionDate) return undefined;
+    const d = new Date(rData.submissionDate);
+    if (isNaN(d.getTime())) throw new WorkflowError("Invalid submission date format.", 400);
+    return d;
+  })();
 
   const now = new Date();
-  let finalStatus = savedEval.status;
-
-  if (submit) {
-    const upd = await (prisma as any).afterMeetingReport.updateMany({
-      where: {
-        meetingReportId: report.id,
-        status: { in: ["PENDING", "REJECTED"] },
-      },
-      data: {
-        status: "SUBMITTED",
-        submittedAt: now,
-        rejectedAt: null,
-      },
-    });
-    if (upd.count !== 1) {
-      throw new WorkflowError("Evaluation Form was already submitted.", 409);
-    }
-    finalStatus = "SUBMITTED";
-
-    await (prisma as any).meetingReport.update({
-      where: { id: report.id },
-      data: {
-        status: "SUBMITTED",
-        submittedAt: report.submittedAt || now,
-        version: report.version + 1,
-      },
-    });
-  }
-
   const actorName = user.username || user.name || "Coordinator";
-  await (prisma as any).reportAuditLog.create({
-    data: {
-      meetingReportId: report.id,
-      actorId: user.id,
-      action: submit ? "EVALUATION_SUBMITTED" : "EVALUATION_SAVED",
-      details: submit
-        ? `After-Meeting Evaluation Form submitted for review by ${actorName}`
-        : `After-Meeting Evaluation Form draft saved by ${actorName}`,
-      formType: "EVALUATION",
-    },
-  });
+
+  const { savedEval, finalStatus, removedStoragePaths } = await prisma.$transaction(
+    async (tx: any) => {
+      await lockDraft(tx, report, user);
+      const evalRecord = await tx.afterMeetingReport.upsert({
+        where: { meetingReportId: report.id },
+        create: {
+          meetingReportId: report.id,
+          status: "PENDING",
+          overallMeetingOutcome: rData.overallMeetingOutcome || "Good",
+          congregationResponse: rData.congregationResponse || "Positive & Engaged",
+          continueFellowship: safeBool(rData.continueFellowship) ?? true,
+          futureOpportunities: Array.isArray(rData.futureOpportunities)
+            ? rData.futureOpportunities
+            : [],
+          localChurchInfluence: rData.localChurchInfluence || "Medium",
+          networkOfPastors: rData.networkOfPastors || "Moderate",
+          strengthsObserved: rData.strengthsObserved || "",
+          challengesObserved: rData.challengesObserved || "",
+          opportunityForWcm: rData.opportunityForWcm || "",
+          coordinatorName: rData.coordinatorName || user.name || user.username || "",
+          designation: rData.designation || "Coordinator",
+          signature: rData.signature || "",
+          submissionDate: parsedSubmissionDate ?? now,
+          followingWcmMembersCount: membersCount ?? 0,
+        },
+        update: {
+          overallMeetingOutcome:
+            rData.overallMeetingOutcome !== undefined ? rData.overallMeetingOutcome : undefined,
+          congregationResponse:
+            rData.congregationResponse !== undefined ? rData.congregationResponse : undefined,
+          continueFellowship: safeBool(rData.continueFellowship),
+          futureOpportunities: Array.isArray(rData.futureOpportunities)
+            ? rData.futureOpportunities
+            : undefined,
+          localChurchInfluence:
+            rData.localChurchInfluence !== undefined ? rData.localChurchInfluence : undefined,
+          networkOfPastors:
+            rData.networkOfPastors !== undefined ? rData.networkOfPastors : undefined,
+          strengthsObserved:
+            rData.strengthsObserved !== undefined ? rData.strengthsObserved : undefined,
+          challengesObserved:
+            rData.challengesObserved !== undefined ? rData.challengesObserved : undefined,
+          opportunityForWcm:
+            rData.opportunityForWcm !== undefined ? rData.opportunityForWcm : undefined,
+          coordinatorName: rData.coordinatorName !== undefined ? rData.coordinatorName : undefined,
+          designation: rData.designation !== undefined ? rData.designation : undefined,
+          signature: rData.signature !== undefined ? rData.signature : undefined,
+          submissionDate: parsedSubmissionDate,
+          followingWcmMembersCount: membersCount,
+        },
+      });
+
+      let removedPaths: string[] = [];
+      if (mediaList !== undefined) {
+        await validateMediaOwnership(
+          tx,
+          mediaList,
+          existingMedia,
+          report.id,
+          user.id,
+          true
+        );
+        const syncRes = await syncEvaluationMedia(evalRecord.id, mediaList, tx);
+        removedPaths = syncRes.removedStoragePaths;
+      }
+
+      let statusAfter = evalRecord.status;
+      if (submit) {
+        const upd = await tx.afterMeetingReport.updateMany({
+          where: {
+            meetingReportId: report.id,
+            status: { in: ["PENDING", "REJECTED"] },
+          },
+          data: {
+            status: "SUBMITTED",
+            submittedAt: now,
+            rejectedAt: null,
+          },
+        });
+        if (upd.count !== 1) {
+          throw new WorkflowError("Evaluation Form was already submitted.", 409);
+        }
+        statusAfter = "SUBMITTED";
+
+        await tx.meetingReport.update({
+          where: { id: report.id },
+          data: {
+            status: "SUBMITTED",
+            submittedAt: report.submittedAt || now,
+          },
+        });
+      }
+
+      await tx.reportAuditLog.create({
+        data: {
+          meetingReportId: report.id,
+          actorId: user.id,
+          action: submit ? "EVALUATION_SUBMITTED" : "EVALUATION_SAVED",
+          details: submit
+            ? `After-Meeting Evaluation Form submitted for review by ${actorName}`
+            : `After-Meeting Evaluation Form draft saved by ${actorName}`,
+          formType: "EVALUATION",
+        },
+      });
+
+      return { savedEval: evalRecord, finalStatus: statusAfter, removedStoragePaths: removedPaths };
+    }
+  );
+
+  // Post-commit storage cleanup (never inside transaction)
+  if (removedStoragePaths.length > 0) {
+    await executePostCommitMediaCleanup(removedStoragePaths);
+  }
 
   if (submit) {
     const zlIds = await resolveZoneLeadersForGeo({

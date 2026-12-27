@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { GeographicFilterBar, GeographicFilterState } from "@/components/geographic-filter-bar";
 import { CallAudioPlayer } from "@/components/call-audio-player";
+import { sanitizeTranscriptToText } from "@/lib/safe-text";
 import { CardListSkeleton } from "@/components/ui/skeleton";
 import { AppBottomSheet, AppPageHeader } from "@/components/ui/app-primitives";
 
@@ -701,10 +702,9 @@ export default function CallingCenterPage() {
                       Conversation Transcript
                     </span>
                     <div className="max-h-56 overflow-y-auto p-3.5 rounded-2xl bg-background/80 border border-border/40 text-xs space-y-2 divide-y divide-border/20">
-                      <div 
-                        className="prose prose-xs dark:prose-invert max-w-none text-[11px] leading-relaxed text-foreground/80"
-                        dangerouslySetInnerHTML={{ __html: selectedCall.transcript }}
-                      />
+                      <pre className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-foreground/80">
+                        {sanitizeTranscriptToText(selectedCall.transcript)}
+                      </pre>
                     </div>
                   </div>
                 )}

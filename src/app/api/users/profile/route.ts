@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { resolveAuthoritativeGeography } from "@/lib/geographic";
 import { buildZonePartMap, resolveMeetingDisplayTitle } from "@/lib/meeting-workflow";
 import bcrypt from "bcrypt";
@@ -236,6 +237,12 @@ export async function PUT(request: Request) {
     if (!authRes.ok) return authRes.response;
 
     const userId = authRes.user.id;
+    const rl = await checkRateLimit(`user:${userId}`, {
+      namespace: "profile-update",
+      max: 20,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
     const body = await request.json();
     const validatedData = updateProfileSchema.parse(body);
 
@@ -261,35 +268,6 @@ export async function PUT(request: Request) {
 
     if (validatedData.image !== undefined) {
       updateData.image = validatedData.image;
-    }
-
-    // Persist address & bloodGroup — never silently suppress DB errors
-    if (validatedData.address !== undefined || validatedData.bloodGroup !== undefined) {
-      try {
-        if (validatedData.address !== undefined) {
-          await prisma.$executeRawUnsafe(
-            `UPDATE users SET address = $1 WHERE id = $2`,
-            validatedData.address ? validatedData.address.trim() : null,
-            userId
-          );
-        }
-        if (validatedData.bloodGroup !== undefined) {
-          await prisma.$executeRawUnsafe(
-            `UPDATE users SET blood_group = $1 WHERE id = $2`,
-            validatedData.bloodGroup ? validatedData.bloodGroup.trim() : null,
-            userId
-          );
-        }
-      } catch (dbErr: any) {
-        console.error("PUT /api/users/profile extended fields error:", dbErr);
-        return NextResponse.json(
-          {
-            error:
-              "Residential address and blood group require the pending database migration (20261204_add_user_address_blood_group) to be applied before saving.",
-          },
-          { status: 503 }
-        );
-      }
     }
 
     if (validatedData.email !== undefined && validatedData.email.trim() !== "") {
@@ -327,8 +305,22 @@ export async function PUT(request: Request) {
       updateData.passwordHash = newPasswordHash;
     }
 
-    // Execute in transaction to keep Better Auth account in sync
+    // Execute in transaction to keep Better Auth account & extended fields in sync
     const updatedUser = await prisma.$transaction(async (tx) => {
+      if (validatedData.address !== undefined) {
+        await tx.$executeRawUnsafe(
+          `UPDATE users SET address = $1 WHERE id = $2`,
+          validatedData.address ? validatedData.address.trim() : null,
+          userId
+        );
+      }
+      if (validatedData.bloodGroup !== undefined) {
+        await tx.$executeRawUnsafe(
+          `UPDATE users SET blood_group = $1 WHERE id = $2`,
+          validatedData.bloodGroup ? validatedData.bloodGroup.trim() : null,
+          userId
+        );
+      }
       const u = await (tx.user as any).update({
         where: { id: userId },
         data: updateData,

@@ -2,11 +2,9 @@ import { NextResponse } from "next/server";
 import { requireActiveSession } from "@/lib/auth-guards";
 import { dispatchWorkflowNotification } from "@/lib/notifications/notification-service";
 import { getFirebaseConfigStatus } from "@/lib/notifications/firebase-admin";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
-
-const lastTestByUser = new Map<string, number>();
-const COOLDOWN_MS = 30_000;
 
 export async function POST() {
   try {
@@ -14,16 +12,17 @@ export async function POST() {
     if (!authRes.ok) return authRes.response;
     const user = authRes.user;
 
-    const now = Date.now();
-    const last = lastTestByUser.get(user.id) || 0;
-    if (now - last < COOLDOWN_MS) {
-      const waitSecs = Math.ceil((COOLDOWN_MS - (now - last)) / 1000);
-      return NextResponse.json(
-        { error: `Please wait ${waitSecs}s before sending another test notification.` },
-        { status: 429 }
+    const rl = await checkRateLimit(`user:${user.id}`, {
+      namespace: "notif-test",
+      max: 1,
+      windowSeconds: 30,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(
+        rl,
+        `Please wait ${rl.retryAfterSeconds}s before sending another test notification.`
       );
     }
-    lastTestByUser.set(user.id, now);
 
     const fbStatus = getFirebaseConfigStatus();
     const res = await dispatchWorkflowNotification({

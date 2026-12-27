@@ -62,6 +62,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [loading, setLoading] = useState(!user);
+  const [extraUnread, setExtraUnread] = useState(0);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [afterMeetingOpen, setAfterMeetingOpen] = useState(
@@ -75,7 +76,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
 
   const fetchNotifications = async (signal?: AbortSignal) => {
     try {
-      const res = await fetch("/api/notifications", { signal, cache: "no-store" });
+      const res = await fetch("/api/notifications?inbox=true", { signal, cache: "no-store" });
       if (res.status === 401) {
         lastSessionVerifiedAt = 0;
         setUser(null);
@@ -84,6 +85,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
       }
       if (res.ok) {
         const data = await res.json();
+        setExtraUnread(Math.max(0, Number(res.headers.get("X-Unread-Count")) - data.filter((n: any) => !n.read).length));
         setNotifications(data);
       }
     } catch (err: any) {
@@ -109,6 +111,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch(`/api/notifications/all/read`, { method: "POST" });
       if (res.ok) {
+        setExtraUnread(0);
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         toast.success("All notifications marked as read");
       }
@@ -198,7 +201,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const bottomTabs = getBottomNavTabs(role);
   const pageTitle = getPageTitle(pathname, searchParams);
   const isRootHome = isRootHomePath(pathname);
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length + extraUnread;
 
   const cycleLanguage = () => {
     const next = language === "en" ? "te" : language === "te" ? "hi" : "en";
@@ -254,12 +257,13 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
           open={showNotifDropdown}
           onClose={() => setShowNotifDropdown(false)}
           notifications={notifications}
+          totalUnread={unreadCount}
           onMarkAsRead={markAsRead}
           onMarkAllAsRead={markAllAsRead}
         />
 
-        {/* Predictable Scrolling Main Content (consistent bottom dock clearance across all devices) */}
-        <main className="app-content flex-1 p-2.5 sm:p-4 lg:p-5 max-w-[1440px] w-full mx-auto animate-slideUp pb-[calc(5.5rem+var(--sab))] min-w-0">
+        {/* Predictable Scrolling Main Content (single bottom clearance, zero transform ancestor) */}
+        <main className="app-content flex-1 p-2.5 sm:p-4 lg:p-5 max-w-[1440px] w-full mx-auto pb-[calc(6.5rem+var(--sab))] min-w-0">
           {children}
         </main>
       </div>

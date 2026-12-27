@@ -10,6 +10,7 @@ import { useUIStore } from "@/store/ui-store";
 interface NotificationCenterProps {
   open: boolean;
   onClose: () => void;
+  totalUnread?: number;
   notifications: any[];
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
@@ -50,6 +51,7 @@ export function NotificationCenter({
   open,
   onClose,
   notifications,
+  totalUnread,
   onMarkAsRead,
   onMarkAllAsRead,
 }: NotificationCenterProps) {
@@ -58,7 +60,7 @@ export function NotificationCenter({
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [search, setSearch] = useState("");
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = totalUnread ?? notifications.filter((n) => !n.read).length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

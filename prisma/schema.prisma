@@ -51,6 +51,8 @@ enum MeetingAssignmentStatus {
 }
 
 model User {
+  address               String?               @ignore
+  bloodGroup            String?               @map("blood_group") @ignore
   id                    String                @id @default(uuid())
   username              String                @unique
   passwordHash          String                @map("password_hash")
@@ -171,7 +173,7 @@ model MeetingReport {
   reportId           String              @unique @map("report_id") // E.g., MTG-1001 or MR-2026-00015
   title              String?             @map("title")
   leaderId           String              @map("leader_id")
-  leader             User                @relation(fields: [leaderId], references: [id], onDelete: Cascade)
+  leader             User                @relation(fields: [leaderId], references: [id], onDelete: Restrict)
   status             ReportStatus        @default(DRAFT)
   version            Int                 @default(1)
   submittedAt        DateTime?           @map("submitted_at")
@@ -198,7 +200,7 @@ model ReviewerComment {
   meetingReportId String        @map("meeting_report_id")
   meetingReport   MeetingReport @relation(fields: [meetingReportId], references: [id], onDelete: Cascade)
   reviewerId      String        @map("reviewer_id")
-  reviewer        User          @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewer        User          @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
   formType        String        @default("VERIFICATION") @map("form_type")
   comment         String
   createdAt       DateTime      @default(now()) @map("created_at")
@@ -363,7 +365,7 @@ model Notification {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
   recipient          User      @relation("ReceivedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
-  sender             User      @relation("SentNotifications", fields: [senderId], references: [id], onDelete: Cascade)
+  sender             User      @relation("SentNotifications", fields: [senderId], references: [id], onDelete: Restrict)
 
   @@unique([recipientId, eventKey])
   @@index([recipientId])
@@ -404,7 +406,7 @@ model MeetingConfirmation {
   adminFeedback      String?  @map("admin_feedback")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
-  leader             User     @relation(fields: [leaderId], references: [id], onDelete: Cascade)
+  leader             User     @relation(fields: [leaderId], references: [id], onDelete: Restrict)
 
   @@index([leaderId])
   @@index([status])
@@ -416,7 +418,7 @@ model ReportAuditLog {
   meetingReportId String        @map("meeting_report_id")
   meetingReport   MeetingReport @relation(fields: [meetingReportId], references: [id], onDelete: Cascade)
   actorId         String        @map("actor_id")
-  actor           User          @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  actor           User          @relation(fields: [actorId], references: [id], onDelete: Restrict)
   formType        String        @default("VERIFICATION") @map("form_type")
   action          String
   details         String?
@@ -487,7 +489,7 @@ model Meeting {
   district              String                   @map("district")
   villagePlace          String?                  @map("village_place")
   meetingSession        String                   @default("Morning") @map("meeting_session")
-  travelMode            String                   @default("Car") @map("travel_mode")
+  travelMode            String                   @default("") @map("travel_mode")
   stayLocation          String?                  @map("stay_location")
   
   createdById           String                   @map("created_by_id")
@@ -667,6 +669,7 @@ model MeetingBooking {
 
   auditLogs           MeetingBookingAudit[]
 
+  @@index([meetingDateStr, status, queuePosition])
   @@index([meetingDateStr])
   @@index([status])
   @@index([meetingSession])
@@ -736,6 +739,28 @@ model StoredMedia {
 
   @@index([storagePath])
   @@map("stored_media")
+}
+
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(1)
+  resetAt DateTime @map("reset_at")
+
+  @@index([resetAt])
+  @@map("rate_limits")
+}
+
+model PendingMediaCleanup {
+  id          String   @id @default(uuid())
+  storagePath String   @unique @map("storage_path")
+  attempts    Int      @default(0)
+  lastError   String?  @map("last_error")
+  nextRetryAt DateTime @default(now()) @map("next_retry_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([nextRetryAt])
+  @@map("pending_media_cleanups")
 }
 
 

@@ -433,7 +433,7 @@ export default function CoordinatorDashboardPage() {
             <CompletedVerificationsCalendar
               verifications={calendarVerifications}
               loading={reportsLoading}
-              canEdit={true}
+              canEdit={false}
             />
           </div>
         )}

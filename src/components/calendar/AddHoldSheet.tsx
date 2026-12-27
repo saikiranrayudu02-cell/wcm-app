@@ -17,7 +17,7 @@ export function AddHoldSheet({ open, defaultDate, onClose, onCreated }: AddHoldS
   const [meetingDateStr, setMeetingDateStr] = useState(defaultDate);
   const [meetingCity, setMeetingCity] = useState("");
   const [meetingSession, setMeetingSession] = useState("Morning");
-  const [travelMode, setTravelMode] = useState("Car");
+  const [travelMode, setTravelMode] = useState("");
   const [stayLocation, setStayLocation] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -161,6 +161,7 @@ export function AddHoldSheet({ open, defaultDate, onClose, onCreated }: AddHoldS
               onChange={(e) => setTravelMode(e.target.value)}
               className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground"
             >
+              <option value="">Pending</option>
               <option value="Car">Car</option>
               <option value="Flight">Flight</option>
               <option value="Train">Train</option>

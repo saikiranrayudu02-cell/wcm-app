@@ -195,7 +195,8 @@ export function DocumentMediaGallery({
     const target = images[idx];
     if (!onChange) return;
     onChange(images.filter((_, i) => i !== idx));
-    if (target?.storagePath) {
+    // Only immediately delete unsaved draft uploads; saved records are cleaned up on form commit
+    if (target?.storagePath && !target.id && target.storagePath.includes("/draft_")) {
       fetch("/api/media/upload", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },

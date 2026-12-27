@@ -9,6 +9,12 @@ const PENDING_ROUTE_KEY = "wcm_pending_notification_route";
 const LAST_TOKEN_KEY = "wcm_last_fcm_token";
 
 let listenersAttached = false;
+let registration: AbortController | null = null;
+const pendingRegistrations = new Set<(ok: boolean) => void>();
+function completeRegistration(ok: boolean) {
+  for (const finish of pendingRegistrations) finish(ok);
+  pendingRegistrations.clear();
+}
 let currentRole: string | null = null;
 let onNavigateCb: ((route: string) => void) | null = null;
 let onRefreshCb: (() => void) | null = null;
@@ -143,23 +149,37 @@ export async function requestAndRegisterNativePush(options: {
     listenersAttached = true;
 
     await PushNotifications.addListener("registration", async (token) => {
+      if (!currentRole) return;
+      registration?.abort();
+      const controller = (registration = new AbortController());
       try {
         window.localStorage.setItem(LAST_TOKEN_KEY, token.value);
       } catch {}
 
-      await fetch("/api/notifications/devices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          token: token.value,
-          installationId: getOrCreateInstallationId(),
-          platform: getNativePlatform(),
-          appVersion: "1.1",
-        }),
-      }).catch((err) => console.warn("Device token sync failed:", err));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (controller.signal.aborted) return;
+        const response = await fetch("/api/notifications/devices", {
+          signal: controller.signal,
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token: token.value,
+            installationId: getOrCreateInstallationId(),
+            platform: getNativePlatform(),
+            appVersion: "1.1",
+          }),
+        }).catch(() => null);
+        if (controller.signal.aborted) return;
+        if (response?.ok) return completeRegistration(true);
+        if (response?.status === 401 || response?.status === 403) break;
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        else console.warn("Device token sync failed", response?.status);
+      }
+      completeRegistration(false);
     });
 
     await PushNotifications.addListener("registrationError", (err) => {
+      completeRegistration(false);
       console.warn("Native push registration error:", err?.error || err);
     });
 
@@ -206,8 +226,17 @@ export async function requestAndRegisterNativePush(options: {
   }
 
   if (perm.receive === "granted") {
-    await PushNotifications.register();
-    return { permission: "granted", registered: true };
+    const result = new Promise<boolean>((resolve) => {
+      const finish = (ok: boolean) => {
+        clearTimeout(timer);
+        pendingRegistrations.delete(finish);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => finish(false), 15000);
+      pendingRegistrations.add(finish);
+    });
+    void PushNotifications.register().catch(() => completeRegistration(false));
+    return { permission: "granted", registered: await result };
   }
 
   return { permission: perm.receive, registered: false };
@@ -229,9 +258,13 @@ export function consumePendingNotificationRoute(): string | null {
 
 export async function deregisterPushDeviceOnLogout(): Promise<void> {
   if (typeof window === "undefined") return;
+  currentRole = null;
+  registration?.abort();
+  completeRegistration(false);
   let token: string | null = null;
   try {
     token = window.localStorage.getItem(LAST_TOKEN_KEY);
+    window.localStorage.removeItem(LAST_TOKEN_KEY);
     window.sessionStorage.removeItem(PENDING_ROUTE_KEY);
   } catch {}
 

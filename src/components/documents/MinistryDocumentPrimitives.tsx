@@ -183,7 +183,7 @@ export function MinistryDocumentLayout({
   footer?: React.ReactNode;
 }) {
   return (
-    <div data-mode={mode} className="ministry-document max-w-4xl mx-auto w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#FCFBF8] dark:bg-[#14171D] shadow-xs overflow-hidden text-left">
+    <div data-mode={mode} className="ministry-document max-w-4xl mx-auto w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-[#FCFBF8] dark:bg-[#14171D] shadow-xs overflow-x-clip text-left">
       <MinistryDocumentHeader meta={header} mode={mode} />
 
       {sections && sections.length > 1 && (
@@ -767,7 +767,7 @@ export function DocumentActionBar({
   const busy = Boolean(saving || submitting);
 
   return (
-    <div className="document-actions sticky bottom-0 z-20 px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[#FCFBF8]/95 dark:bg-[#14171D]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+    <div className="document-actions sticky bottom-[calc(5.25rem+var(--sab,0px))] z-[35] px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[#FCFBF8]/95 dark:bg-[#14171D]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
       {mode === "edit" ? (
         <>
           <div className="flex items-center gap-2">

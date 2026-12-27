@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 
@@ -124,6 +125,13 @@ export async function POST(request: Request) {
   try {
     const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER"]);
     if (!authRes.ok) return authRes.response;
+
+    const rl = await checkRateLimit(`user:${authRes.user.id}`, {
+      namespace: "legacy-user-create",
+      max: 20,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
 
     const session = { user: authRes.user };
     const userRole = authRes.user.role;

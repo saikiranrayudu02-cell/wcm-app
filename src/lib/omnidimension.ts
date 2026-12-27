@@ -280,3 +280,93 @@ export function resolveRecordingUrl(rawUrl: string | null | undefined): string |
   const base = "https://omnidim.io";
   return trimmed.startsWith("/") ? `${base}${trimmed}` : `${base}/${trimmed}`;
 }
+
+const VERIFIED_RECORDING_HOSTS = new Set([
+  "omnidim.io",
+  "www.omnidim.io",
+  "api.omnidim.io",
+]);
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (
+    lower === "localhost" ||
+    lower === "127.0.0.1" ||
+    lower === "::1" ||
+    lower === "[::1]" ||
+    lower.endsWith(".local") ||
+    lower.endsWith(".internal")
+  ) {
+    return true;
+  }
+  // Reject raw IPv4/IPv6 literals (including 169.254.x.x, 10.x.x.x, 192.168.x.x, 172.16-31.x.x)
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(lower) || lower.includes(":")) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Validates that a recording URL is HTTPS, non-private, and points strictly to
+ * an authorized OmniDimension host (prevents SSRF and API key leakage).
+ */
+export function validateRecordingDestinationUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (isPrivateOrLoopbackHost(host)) return null;
+    if (VERIFIED_RECORDING_HOSTS.has(host) || host.endsWith(".omnidim.io")) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches an OmniDimension recording with SSRF protection and manual redirect
+ * validation so API credentials are never forwarded to untrusted hosts.
+ */
+export async function fetchVerifiedRecording(
+  rawUrl: string,
+  maxRedirects = 2
+): Promise<Response> {
+  let currentUrl = validateRecordingDestinationUrl(rawUrl);
+  if (!currentUrl) {
+    throw new Error("UNSAFE_RECORDING_DESTINATION");
+  }
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const headers: Record<string, string> = {};
+    if (process.env.OMNIDIM_API_KEY) {
+      headers["Authorization"] = `Bearer ${process.env.OMNIDIM_API_KEY}`;
+    }
+
+    const res = await fetch(currentUrl.toString(), {
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(20_000),
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location || hop === maxRedirects) {
+        throw new Error("UNSAFE_RECORDING_REDIRECT");
+      }
+      const nextResolved = new URL(location, currentUrl).toString();
+      const validatedNext = validateRecordingDestinationUrl(nextResolved);
+      if (!validatedNext) {
+        throw new Error("UNSAFE_RECORDING_REDIRECT");
+      }
+      currentUrl = validatedNext;
+      continue;
+    }
+
+    return res;
+  }
+
+  throw new Error("UNSAFE_RECORDING_REDIRECT");
+}

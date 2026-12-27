@@ -160,7 +160,8 @@ export default function ProfilePage() {
     try {
       setIsLoggingOut(true);
       await deregisterPushDeviceOnLogout().catch(() => {});
-      await authClient.signOut();
+      const result = await authClient.signOut();
+      if (result.error) throw new Error("Sign out failed");
       setAuthUser(null);
       toast.success("Successfully signed out");
       setShowLogoutConfirm(false);

@@ -54,7 +54,7 @@ test("AnalyticsHeader period/timestamp and CalendarDayCell typography preserve c
   const header = read("src/components/analytics/AnalyticsHeader.tsx");
   assert.ok(!header.includes("hidden sm:flex"), "AnalyticsHeader period/timestamp must not be hidden on mobile/APK");
   const cell = read("src/components/calendar/CalendarDayCell.tsx");
-  assert.ok(!cell.includes("max-md:text-[14px]"), "CalendarDayCell village typography must be consistent across APK and iPad");
+  assert.ok(cell.includes("max-md:text-[14px] max-md:font-extrabold max-md:leading-[15px] max-md:tracking-tight"), "CalendarDayCell must preserve exact mobile village typography");
 });
 
 test("mobile.css core APK shell and dashboard rules are not gated to width < 48rem", () => {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import { z } from "zod";
 import { dispatchOmnidimCall, normalizePhoneNumber } from "@/lib/omnidimension";
 
@@ -15,6 +16,13 @@ export async function POST(request: Request) {
     const authRes = await requireActiveSession(["ADMIN"]);
     if (!authRes.ok) return authRes.response;
     const { id: userId } = authRes.user;
+
+    const rl = await checkRateLimit(`user:${userId}`, {
+      namespace: "calls-dispatch",
+      max: 60,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) return rateLimitExceededResponse(rl);
 
     const body = await request.json().catch(() => ({}));
     const { verificationSheetId } = dispatchSchema.parse(body);

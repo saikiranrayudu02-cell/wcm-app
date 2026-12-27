@@ -1,3 +1,4 @@
+import { providerStatus, recordCall } from "@/lib/call-state";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
@@ -77,25 +78,8 @@ export async function POST(request: Request) {
       }
 
       if (matchingLog) {
-        let mappedStatus: "DISPATCHED" | "COMPLETED" | "BUSY" | "FAILED" | "NO_ANSWER" | "IN_PROGRESS" | "CANCELLED" = "COMPLETED";
-        const provStatus = (matchingLog.call_status || "").toLowerCase().trim();
-
-        if (provStatus === "completed") {
-          mappedStatus = "COMPLETED";
-        } else if (provStatus === "busy") {
-          mappedStatus = "BUSY";
-        } else if (provStatus === "failed") {
-          mappedStatus = "FAILED";
-        } else if (provStatus === "no-answer" || provStatus === "no_answer" || provStatus === "voicemail_detected") {
-          mappedStatus = "NO_ANSWER";
-        } else if (provStatus === "in progress" || provStatus === "in_progress") {
-          mappedStatus = "IN_PROGRESS";
-        } else if (provStatus === "cancelled" || provStatus === "canceled") {
-          mappedStatus = "CANCELLED";
-        } else {
-          mappedStatus = provStatus ? (provStatus.toUpperCase() as any) : "COMPLETED";
-        }
-
+        const mappedStatus = providerStatus(matchingLog.call_status);
+        if (!mappedStatus) continue;
         const isAnswered = mappedStatus === "COMPLETED";
         const recUrl = isAnswered && typeof matchingLog.recording_url === "string" ? resolveRecordingUrl(matchingLog.recording_url) : null;
         const transcript = isAnswered ? (matchingLog.call_conversation || null) : null;
@@ -117,34 +101,10 @@ export async function POST(request: Request) {
         const durationFormatted = isAnswered ? (matchingLog.call_duration || "0:00") : "0:00";
         const sentiment = isAnswered ? (matchingLog.sentiment_score || "Neutral") : null;
 
-        await (prisma as any).callAttempt.update({
-          where: { id: attempt.id },
-          data: {
-            providerCallId: String(matchingLog.id),
-            status: mappedStatus,
-            duration,
-            durationFormatted,
-            recordingUrl: recUrl,
-            transcript,
-            summary,
-            sentiment,
-            endedAt: mappedStatus !== "DISPATCHED" && mappedStatus !== "IN_PROGRESS" ? new Date() : null,
-          },
-        });
-
-        // Permanently lock verification sheet if answered
-        if (isAnswered && duration > 0) {
-          await (prisma as any).verificationSheet.update({
-            where: { id: attempt.verificationSheetId },
-            data: {
-              isCallLocked: true,
-              callAnsweredAt: new Date(),
-              callLockedReason: `Call answered by recipient (Call ID: ${matchingLog.id}, Duration: ${duration}s)`,
-            },
-          });
-        }
-
-        updatedCount++;
+        if (await recordCall(attempt, {
+          providerCallId: String(matchingLog.id), status: mappedStatus, duration,
+          durationFormatted, recordingUrl:recUrl, transcript, summary, sentiment,
+        })) updatedCount++;
       }
     }
 

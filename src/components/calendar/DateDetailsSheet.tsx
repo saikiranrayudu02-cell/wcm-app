@@ -187,7 +187,7 @@ export function DateDetailsSheet({
                           type="button"
                           onClick={() => {
                             onClose();
-                            router.push(`/coordinator/report/${b.meetingReportId}`);
+                            router.push(canEdit ? `/admin/dashboard?tab=reports&reportId=${encodeURIComponent(b.meetingReportId!)}` : `/coordinator/report/${b.meetingReportId}`);
                           }}
                           className="h-9 px-3 rounded-xl border border-border bg-card hover:bg-accent text-xs font-semibold text-foreground cursor-pointer"
                         >

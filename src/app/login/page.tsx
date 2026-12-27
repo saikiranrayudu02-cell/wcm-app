@@ -17,7 +17,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const showDemoAccounts =
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS !== "false";
+    process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === "true";
 
   useEffect(() => {
     if (typeof window !== "undefined") {

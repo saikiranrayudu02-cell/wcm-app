@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
-import { resolveRecordingUrl } from "@/lib/omnidimension";
+import {
+  resolveRecordingUrl,
+  fetchVerifiedRecording,
+} from "@/lib/omnidimension";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +12,7 @@ export const dynamic = "force-dynamic";
  * Streams call audio recording by CallAttempt ID or Provider Call ID.
  */
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -21,10 +24,7 @@ export async function GET(
     // Search by CallAttempt.id or providerCallId
     const attempt = await (prisma as any).callAttempt.findFirst({
       where: {
-        OR: [
-          { id },
-          { providerCallId: id },
-        ],
+        OR: [{ id }, { providerCallId: id }],
       },
       select: {
         id: true,
@@ -43,7 +43,6 @@ export async function GET(
       if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
         return NextResponse.json({ error: "Invalid recording ID" }, { status: 400 });
       }
-      // If id is directly a provider call id
       targetUrl = `https://omnidim.io/api/v1/recording/${id}`;
     }
 
@@ -54,12 +53,22 @@ export async function GET(
       );
     }
 
-    const fetchHeaders: Record<string, string> = {};
-    if (process.env.OMNIDIM_API_KEY) {
-      fetchHeaders["Authorization"] = `Bearer ${process.env.OMNIDIM_API_KEY}`;
+    let res: Response;
+    try {
+      res = await fetchVerifiedRecording(targetUrl);
+    } catch (err: any) {
+      if (
+        err?.message === "UNSAFE_RECORDING_DESTINATION" ||
+        err?.message === "UNSAFE_RECORDING_REDIRECT"
+      ) {
+        return NextResponse.json(
+          { error: "Blocked unsafe recording destination" },
+          { status: 403 }
+        );
+      }
+      throw err;
     }
 
-    const res = await fetch(targetUrl, { headers: fetchHeaders });
     if (!res.ok) {
       return NextResponse.json(
         { error: `Provider returned status ${res.status}` },
@@ -69,11 +78,11 @@ export async function GET(
 
     const contentType = res.headers.get("content-type") || "audio/mpeg";
     const contentLength = res.headers.get("content-length");
-    const arrayBuffer = await res.arrayBuffer();
 
     const responseHeaders: Record<string, string> = {
       "Content-Type": contentType,
-      "Cache-Control": "public, max-age=86400, immutable",
+      "Cache-Control": "private, no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
       "Accept-Ranges": "bytes",
     };
 
@@ -81,7 +90,7 @@ export async function GET(
       responseHeaders["Content-Length"] = contentLength;
     }
 
-    return new NextResponse(arrayBuffer, {
+    return new NextResponse(res.body, {
       status: 200,
       headers: responseHeaders,
     });

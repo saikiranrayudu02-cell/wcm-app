@@ -1,3 +1,4 @@
+import { nextMeetingReference } from "@/lib/meeting-reference";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
@@ -25,7 +26,7 @@ const createMeetingSchema = z.object({
   district: z.string().trim().min(1, "District is required"),
   villagePlace: z.string().trim().max(200).optional().nullable(),
   meetingSession: z.enum(["Morning", "Afternoon", "Evening"]).optional().default("Morning"),
-  travelMode: z.string().trim().max(40).optional().default("Car"),
+  travelMode: z.string().trim().max(40).optional().default(""),
   stayLocation: z.string().trim().max(200).optional().nullable(),
   leaderId: z.string().uuid("Invalid leader ID format"),
   remarks: z.string().trim().max(500).optional(),
@@ -263,6 +264,16 @@ export async function POST(request: Request) {
       attachments,
     } = parsed.data;
 
+    for (const att of attachments) {
+      const stored = await prisma.storedMedia.findUnique({
+        where:{storagePath:att.storagePath},select:{id:true,fileName:true,fileSize:true,mimeType:true},
+      });
+      if (!stored || !att.storagePath.startsWith(`meeting-attachments/draft_${adminId}/`) ||
+          att.fileUrl !== "/api/media/file/"+stored.id)
+        return NextResponse.json({error:"Invalid attachment reference"},{status:400});
+      Object.assign(att,{fileName:stored.fileName,fileSize:stored.fileSize,mimeType:stored.mimeType});
+    }
+
     // Validate meetingDate in IST
     const parsedIST = parseAuthoritativeDateIST(meetingDate);
     if (!parsedIST) {
@@ -345,33 +356,10 @@ export async function POST(request: Request) {
         ? "FORWARDED_TO_COORDINATOR"
         : "ASSIGNED_TO_LEADER";
 
-    // Generate unique reference ID (e.g. MTG-YYYY-XXXXX)
-    const year = new Date().getFullYear();
-    let referenceId = "";
-    let attempts = 0;
-
-    while (attempts < 5) {
-      const count = await prisma.meeting.count();
-      const candidateRef =
-        attempts === 0
-          ? `MTG-${year}-${String(count + 1).padStart(5, "0")}`
-          : `MTG-${year}-${String(count + 1).padStart(5, "0")}-${Math.floor(100 + Math.random() * 900)}`;
-
-      const exists = await prisma.meeting.findUnique({ where: { referenceId: candidateRef } });
-      if (!exists) {
-        referenceId = candidateRef;
-        break;
-      }
-      attempts++;
-    }
-
-    if (!referenceId) {
-      referenceId = `MTG-${year}-${Date.now().toString().slice(-6)}`;
-    }
-
     // Execute atomic transaction with PostgreSQL advisory lock on scheduled IST date
     const txResult: any = await prisma.$transaction(async (tx: any) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${meetingDateStr}))`;
+
 
       const [existingActiveBookings, existingHoldCount, existingMeetingsOnDay] = await Promise.all([
         tx.meetingBooking.count({
@@ -386,18 +374,16 @@ export async function POST(request: Request) {
             status: "ON_HOLD",
           },
         }),
-        tx.meeting.findMany({
+        tx.meeting.count({
           where: {
             status: { not: "CANCELLED" },
+            OR:[{meetingBooking:null},{meetingBooking:{status:{notIn:["ON_HOLD","CANCELLED"]}}}],
+            meetingDate: {gte: parsedDate, lt: new Date(parsedDate.getTime()+86400000)},
           },
-          select: { id: true, meetingDate: true },
         }),
       ]);
 
-      const activeMeetingsForDate = existingMeetingsOnDay.filter((m: any) => {
-        const d = parseAuthoritativeDateIST(m.meetingDate);
-        return d?.dateStr === meetingDateStr;
-      }).length;
+      const activeMeetingsForDate = existingMeetingsOnDay;
 
       const totalActiveOnDate = Math.max(existingActiveBookings, activeMeetingsForDate);
 
@@ -419,7 +405,7 @@ export async function POST(request: Request) {
             meetingDateStr,
             meetingCity: cityLabel,
             meetingSession: meetingSession || "Morning",
-            travelMode: travelMode || "Car",
+            travelMode: travelMode || "",
             stayLocation: stayLocation || null,
             status: "ON_HOLD",
             holdReason: holdReason || `Requested date ${meetingDateStr} already has an active meeting`,
@@ -437,6 +423,7 @@ export async function POST(request: Request) {
         };
       }
 
+      const referenceId = await nextMeetingReference(tx);
       const createdMeeting = await tx.meeting.create({
         data: {
           referenceId,
@@ -447,7 +434,7 @@ export async function POST(request: Request) {
           district,
           villagePlace: villagePlace || null,
           meetingSession: meetingSession || "Morning",
-          travelMode: travelMode || "Car",
+          travelMode: travelMode || "",
           stayLocation: stayLocation || null,
           createdById: adminId,
           currentAssigneeId: selectedLeader.id,
@@ -509,7 +496,7 @@ export async function POST(request: Request) {
             meetingDateStr,
             meetingCity: cityLabel,
             meetingSession: meetingSession || "Morning",
-            travelMode: travelMode || "Car",
+            travelMode: travelMode || "",
             stayLocation: stayLocation || null,
             status: "WORK_IN_PROGRESS",
             priority: "MEDIUM",
@@ -589,7 +576,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: true,
-        message: `Meeting ${referenceId} created and assigned to ${selectedLeader.name}`,
+        message: `Meeting ${txResult.meeting.referenceId} created and assigned to ${selectedLeader.name}`,
         meeting: {
           ...txResult.meeting,
           meetingId: txResult.meeting.id,

@@ -385,6 +385,7 @@ html body {
 .meeting-workspace .ministry-document nav button { border-radius: 14px; background: var(--muted); }
 .meeting-workspace .document-actions {
   bottom: var(--dock-clearance);
+  z-index: 35;
   padding: 10px;
   box-shadow: 0 -4px 18px #1118270d;
 }
@@ -430,11 +431,13 @@ html body {
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     border: none;
     border-radius: 0;
     overscroll-behavior: contain;
     padding-top: max(16px,var(--sat));
-    padding-bottom: max(16px,var(--sab));
+    padding-bottom: max(24px,var(--sab));
   }
   .meeting-workspace, .meeting-create {
     margin-inline: -14px;
@@ -469,8 +472,8 @@ html body {
   .document-actions > div { flex-wrap: wrap; }
 }
 @keyframes screen-in {
-  from { opacity: .55; translate: 0 6px; }
-  to { opacity: 1; translate: 0 0; }
+  from { opacity: .75; }
+  to { opacity: 1; }
 }
 @keyframes icon-in {
   from { scale: .88; }

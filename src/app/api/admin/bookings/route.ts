@@ -9,6 +9,7 @@ export async function GET(request: Request) {
   try {
     const authRes = await requireActiveSession(["ADMIN", "STATE_LEADER", "ZONE_LEADER", "COORDINATOR"]);
     if (!authRes.ok) return authRes.response;
+    const sessionUser = authRes.user;
 
     const { searchParams } = new URL(request.url);
     const dateStr = searchParams.get("date"); // YYYY-MM-DD
@@ -41,6 +42,41 @@ export async function GET(request: Request) {
         { phoneNumber: { contains: search, mode: "insensitive" } },
         { meetingCity: { contains: search, mode: "insensitive" } },
         { stayLocation: { contains: search, mode: "insensitive" } },
+      ];
+    }
+
+    // Scope bookings for non-ADMIN roles to their authorized state/zone/assignment
+    if (sessionUser.role === "COORDINATOR" || sessionUser.role === "LEADER") {
+      where.AND = [
+        ...(where.AND || []),
+        {
+          OR: [
+            { meeting: { currentAssigneeId: sessionUser.id } },
+            { meeting: { originalLeaderId: sessionUser.id } },
+            { verificationSheet: { meetingReport: { leaderId: sessionUser.id } } },
+          ],
+        },
+      ];
+    } else if (sessionUser.role === "ZONE_LEADER") {
+      where.AND = [
+        ...(where.AND || []),
+        {
+          OR: [
+            ...(sessionUser.zoneId ? [{ meeting: { currentAssignee: { zoneId: sessionUser.zoneId } } }] : []),
+            ...(sessionUser.zone ? [{ meeting: { currentAssignee: { zone: sessionUser.zone } } }] : []),
+            { verificationSheet: { meetingReport: { leader: { parentZonalLeaderId: sessionUser.id } } } },
+          ],
+        },
+      ];
+    } else if (sessionUser.role === "STATE_LEADER") {
+      where.AND = [
+        ...(where.AND || []),
+        {
+          OR: [
+            ...(sessionUser.stateId ? [{ meeting: { currentAssignee: { stateId: sessionUser.stateId } } }] : []),
+            ...(sessionUser.state ? [{ meeting: { state: sessionUser.state } }] : []),
+          ],
+        },
       ];
     }
 
@@ -99,13 +135,13 @@ export async function GET(request: Request) {
                 },
               },
             },
-            callAttempts: {
+            callAttempts: sessionUser.role === "ADMIN" ? {
               orderBy: { createdAt: "desc" },
               take: 1,
-            },
+            } : false,
           },
         },
-        auditLogs: {
+        auditLogs: sessionUser.role === "ADMIN" ? {
           orderBy: { createdAt: "desc" },
           take: 5,
           include: {
@@ -116,7 +152,7 @@ export async function GET(request: Request) {
               },
             },
           },
-        },
+        } : false,
       },
     });
 
@@ -134,8 +170,27 @@ export async function GET(request: Request) {
         .filter(Boolean) as string[]
     );
 
+    const activeMeetingWhere: any = { status: { not: "CANCELLED" }, meetingBooking: null };
+    if (sessionUser.role === "COORDINATOR" || sessionUser.role === "LEADER") {
+      activeMeetingWhere.OR = [
+        { currentAssigneeId: sessionUser.id },
+        { originalLeaderId: sessionUser.id },
+      ];
+    } else if (sessionUser.role === "ZONE_LEADER") {
+      activeMeetingWhere.OR = [
+        ...(sessionUser.zoneId ? [{ currentAssignee: { zoneId: sessionUser.zoneId } }] : []),
+        ...(sessionUser.zone ? [{ currentAssignee: { zone: sessionUser.zone } }] : []),
+        { currentAssigneeId: sessionUser.id },
+      ];
+    } else if (sessionUser.role === "STATE_LEADER") {
+      activeMeetingWhere.OR = [
+        ...(sessionUser.stateId ? [{ currentAssignee: { stateId: sessionUser.stateId } }] : []),
+        ...(sessionUser.state ? [{ state: sessionUser.state }] : []),
+      ];
+    }
+
     const activeMeetings = await prisma.meeting.findMany({
-      where: { status: { not: "CANCELLED" } },
+      where: activeMeetingWhere,
       select: {
         id: true,
         referenceId: true,
@@ -183,7 +238,7 @@ export async function GET(request: Request) {
           state: m.state,
           meetingCity: m.villagePlace ? `${m.villagePlace}, ${m.district}` : `${m.district}, ${m.state}`,
           meetingSession: m.meetingSession || "Morning",
-          travelMode: m.travelMode || "Car",
+          travelMode: m.travelMode || "",
           stayLocation: m.stayLocation || null,
           status: derivedStatus,
           priority: "MEDIUM",
@@ -263,6 +318,9 @@ export async function POST(request: Request) {
     if (!parsedIST) {
       return NextResponse.json({ error: "Invalid meetingDateStr format (expected YYYY-MM-DD)." }, { status: 400 });
     }
+    if (parsedIST.dateStr !== meetingDateStr || !["ON_HOLD", "CONFIRMED"].includes(status)) {
+      return NextResponse.json({ error: "Invalid booking date or status" }, { status: 400 });
+    }
     const meetingDate = parsedIST.date;
 
     const txResult: any = await prisma.$transaction(async (tx) => {
@@ -276,12 +334,23 @@ export async function POST(request: Request) {
           },
         });
 
+        const occupied = await tx.meeting.findFirst({
+          where: {
+            meetingDate: { gte: meetingDate, lt: new Date(meetingDate.getTime() + 86400000) },
+            status: { not: "CANCELLED" },
+            meetingBooking: null,
+          },
+          select: { organizerName: true, status: true },
+        });
+        if (occupied) {
+          return { conflict: { meetingDateStr, clientName: occupied.organizerName, status: occupied.status } };
+        }
         if (existingConfirmed) {
           return { conflict: existingConfirmed };
         }
       }
 
-      let queuePosition = 1;
+      let queuePosition = 0;
       if (status === "ON_HOLD") {
         const existingHoldCount = await tx.meetingBooking.count({
           where: {

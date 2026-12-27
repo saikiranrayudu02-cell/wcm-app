@@ -16,6 +16,7 @@ async function runReminders(senderId: string) {
     where: {
       status: { notIn: ["COMPLETED", "CANCELLED"] },
       currentAssigneeId: { not: null },
+      OR:[{meetingBooking:null},{meetingBooking:{status:{notIn:["ON_HOLD","CANCELLED","COMPLETED"]}}}],
       meetingDate: {
         gte: new Date(`${todayIST}T00:00:00.000+05:30`),
         lte: new Date(`${tomorrowIST}T23:59:59.999+05:30`),
@@ -87,4 +88,11 @@ export async function POST(request: Request) {
     console.error("POST /api/notifications/reminders error:", err);
     return NextResponse.json({ error: "Failed to run meeting reminders" }, { status: 500 });
   }
+}
+
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get("authorization") !== "Bearer "+secret)
+    return NextResponse.json({error:"Unauthorized"},{status:401});
+  return POST(request);
 }

@@ -222,18 +222,15 @@ export async function DELETE(
       }
     }
 
-    await prisma.user.delete({
-      where: { id: userId },
-    });
-
-    return NextResponse.json({ message: "User Deleted Successfully" });
-  } catch (err: any) {
-    if (err?.code === "P2003") {
-      return NextResponse.json(
-        { error: "Cannot delete user with existing meetings, reports, or audit history. Deactivate the account instead." },
-        { status: 409 }
-      );
-    }
+    // Historical ministry records protection: block hard deletion at application level.
+    return NextResponse.json(
+      {
+        error:
+          "Permanent user deletion is disabled to protect historical ministry records. Please deactivate the user account instead.",
+      },
+      { status: 409 }
+    );
+  } catch {
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
   }
 }

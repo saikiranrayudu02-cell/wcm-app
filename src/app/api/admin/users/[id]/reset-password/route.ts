@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireActiveSession } from "@/lib/auth-guards";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rate-limit";
 import bcrypt from "bcrypt";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
 const resetPasswordSchema = z.object({
-  newPassword: z.string().min(6, "Password must be at least 6 characters"),
-  confirmPassword: z.string().min(6),
+  newPassword: z.string().min(8, "Password must be at least 8 characters"),
+  confirmPassword: z.string().min(8),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: "Passwords do not match",
   path: ["confirmPassword"],
@@ -22,6 +23,15 @@ export async function POST(
     const authRes = await requireActiveSession(["ADMIN"]);
     if (!authRes.ok) return authRes.response;
     const sessionUser = authRes.user;
+
+    const rl = await checkRateLimit(`user:${sessionUser.id}`, {
+      namespace: "admin-reset-password",
+      max: 15,
+      windowSeconds: 300,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
 
     const { id: targetUserId } = await props.params;
     const body = await request.json();
