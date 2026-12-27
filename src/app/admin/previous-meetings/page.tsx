@@ -193,7 +193,7 @@ export default function PreviousMeetingsPage() {
         />
 
         {/* Search Bar (Section 3) */}
-        <div className="p-4 rounded-2xl border border-border/50 glass-card space-y-3">
+        <div className="adaptive-panel p-4 rounded-2xl border border-border/50 glass-card space-y-3">
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
             <input
@@ -258,7 +258,7 @@ export default function PreviousMeetingsPage() {
         ) : personData?.person ? (
           <div className="space-y-6">
             {/* 1. PERSON PROFILE CARD & DYNAMIC STATS (Section 3) */}
-            <div className="p-5 sm:p-6 rounded-3xl border border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-950/20 space-y-5 shadow-xs">
+            <div className="adaptive-panel p-5 sm:p-6 rounded-3xl border border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-950/20 space-y-5 shadow-xs">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-indigo-500/20 pb-4">
                 <div className="flex items-center gap-3.5">
                   <div className="h-13 w-13 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-xl font-black shadow-md">
@@ -610,7 +610,7 @@ export default function PreviousMeetingsPage() {
                         {meetingHistoryData?.verificationSheet ? (
                           <>
                             {/* Basic Details Box */}
-                            <div className="p-4 rounded-2xl border border-border/50 bg-card space-y-4">
+                            <div className="adaptive-panel p-4 rounded-2xl border border-border/50 bg-card space-y-4">
                               <h4 className="text-xs font-black uppercase tracking-wider text-primary border-b border-border/40 pb-2">
                                 Basic Outreach & Referral Details
                               </h4>
@@ -658,7 +658,7 @@ export default function PreviousMeetingsPage() {
                             </div>
 
                             {/* Ministry Background */}
-                            <div className="p-4 rounded-2xl border border-border/50 bg-card space-y-4">
+                            <div className="adaptive-panel p-4 rounded-2xl border border-border/50 bg-card space-y-4">
                               <h4 className="text-xs font-black uppercase tracking-wider text-primary border-b border-border/40 pb-2">
                                 Ministry Background & Attendance
                               </h4>
@@ -684,7 +684,7 @@ export default function PreviousMeetingsPage() {
                             </div>
 
                             {/* Verification Images Gallery */}
-                            <div className="p-4 rounded-2xl border border-border/50 bg-card space-y-3">
+                            <div className="adaptive-panel p-4 rounded-2xl border border-border/50 bg-card space-y-3">
                               <MediaViewer 
                                 media={(meetingHistoryData.verificationSheet.media || []).map((m: any) => ({
                                   ...m,
@@ -697,7 +697,7 @@ export default function PreviousMeetingsPage() {
                             </div>
                           </>
                         ) : (
-                          <div className="p-8 text-center rounded-2xl border border-dashed border-border/60 space-y-2">
+                          <div className="adaptive-panel p-8 text-center rounded-2xl border border-dashed border-border/60 space-y-2">
                             <p className="text-sm font-bold text-foreground/60">Verification Form Not Submitted Yet</p>
                           </div>
                         )}
@@ -708,7 +708,7 @@ export default function PreviousMeetingsPage() {
                     {activeFormTab === "attendance" && (
                       <div className="space-y-4">
                         {meetingHistoryData?.attendanceRecord && meetingHistoryData.attendanceRecord.status !== "PENDING" ? (
-                          <div className="p-5 rounded-2xl border border-border/50 bg-card space-y-4">
+                          <div className="adaptive-panel p-5 rounded-2xl border border-border/50 bg-card space-y-4">
                             <div className="flex items-center justify-between border-b border-border/40 pb-3">
                               <h4 className="text-sm font-black text-foreground">
                                 Attendance Record Information
@@ -778,7 +778,7 @@ export default function PreviousMeetingsPage() {
                         {meetingHistoryData?.afterMeetingReport && meetingHistoryData.afterMeetingReport.status !== "PENDING" ? (
                           <>
                             {/* Evaluation Report Details */}
-                            <div className="p-5 rounded-2xl border border-border/50 bg-card space-y-4">
+                            <div className="adaptive-panel p-5 rounded-2xl border border-border/50 bg-card space-y-4">
                               <div className="flex items-center justify-between border-b border-border/40 pb-3">
                                 <div>
                                   <h4 className="text-sm font-black text-foreground">
@@ -818,7 +818,7 @@ export default function PreviousMeetingsPage() {
                             </div>
 
                             {/* Evaluation Media (Images + Video) */}
-                            <div className="p-5 rounded-2xl border border-border/50 bg-card space-y-4">
+                            <div className="adaptive-panel p-5 rounded-2xl border border-border/50 bg-card space-y-4">
                               <MediaViewer 
                                 media={(meetingHistoryData.afterMeetingReport.media || []).map((m: any) => ({
                                   ...m,

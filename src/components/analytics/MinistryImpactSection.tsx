@@ -38,7 +38,7 @@ export function MinistryImpactSection({ impact, onInspectMeeting }: MinistryImpa
       {/* Row 1: Fellowship + Outcomes + Congregation Response */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Fellowship Interest */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <HeartHandshake className="h-4 w-4 text-primary" />
             Fellowship Continuation
@@ -74,7 +74,7 @@ export function MinistryImpactSection({ impact, onInspectMeeting }: MinistryImpa
         </div>
 
         {/* Meeting Outcomes */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Approved Meeting Outcomes
           </h3>
@@ -100,7 +100,7 @@ export function MinistryImpactSection({ impact, onInspectMeeting }: MinistryImpa
         </div>
 
         {/* Congregation Responses */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
             Congregation Response
           </h3>
@@ -122,7 +122,7 @@ export function MinistryImpactSection({ impact, onInspectMeeting }: MinistryImpa
       </div>
 
       {/* Future Opportunities (Multi-select overlap explicit) */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+      <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <Sparkles className="h-4 w-4 text-[#C8A45D]" />
@@ -152,7 +152,7 @@ export function MinistryImpactSection({ impact, onInspectMeeting }: MinistryImpa
       </div>
 
       {/* Qualitative Evaluation Insights */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
+      <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">

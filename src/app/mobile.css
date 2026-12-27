@@ -155,7 +155,7 @@ html body {
 }
 .login-screen .dot-pattern { display: none; }
 .login-screen .login-banner {
-  width: clamp(168px, 31dvh, 248px);
+  width: clamp(136px, 24dvh, 210px);
   padding: 0;
   border: none;
   border-radius: 22px;
@@ -203,7 +203,7 @@ html body {
   overflow: hidden;
   border-radius: 24px;
   background: linear-gradient(115deg, #102958, #2865b9 64%, #6da7de);
-  padding: 20px 17px 50px;
+  padding: 14px 14px 44px;
 }
 .dashboard-banner > svg {
   position: absolute;
@@ -219,10 +219,10 @@ html body {
   background: linear-gradient(90deg,#0e2859f5, #103668bd 61%, transparent);
   z-index: -1;
 }
-.dashboard-banner .page-heading { display: grid; grid-template-columns: 1fr; gap: 15px; }
+.dashboard-banner .page-heading { display: grid; grid-template-columns: 1fr; gap: 9px; }
 .dashboard-banner .page-heading > :first-child { max-width: 74%; }
 @media screen and (width >= 48rem) {
-  .dashboard-banner { padding: 24px 24px 52px; }
+  .dashboard-banner { padding: 18px 20px 46px; }
   .dashboard-banner .page-heading { grid-template-columns: 1fr auto; align-items: end; }
   .dashboard-banner .page-heading > :first-child { max-width: 100%; }
 }
@@ -246,7 +246,7 @@ html body {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));
   margin: -35px 10px 0;
-  padding: 14px 0;
+  padding: 10px 0;
   background: var(--card);
   border-radius: 20px;
   box-shadow: 0 4px 14px #0e2e570f, 0 1px 2px #0e2e5712;
@@ -276,8 +276,10 @@ html body {
   position: relative;
   grid-column: span 2;
   min-width: 0;
-  min-height: 68px;
-  padding: 10px 9px;
+  min-height: 56px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px;
   background: var(--card);
   border-radius: 17px;
   font-size: 12px;
@@ -300,8 +302,8 @@ html body {
   .role-dashboard > .app-tabs button:nth-child(n+4) {
     grid-column: span 1;
     flex-direction: row;
-    min-height: 52px;
-    padding: 10px 14px;
+    min-height: 46px;
+    padding: 6px 10px;
   }
 }
 .role-dashboard > .app-tabs button[aria-pressed=true] {
@@ -325,8 +327,8 @@ html body {
 .directory-stats strong { font-variant-numeric: tabular-nums; }
 .directory-stats + .app-tabs { width: 100%; }
 .directory-search > div, .report-search > div { min-width: 0; }
-.directory-search button { min-height: 48px; border-radius: 16px; }
-.people-search, .region-filter { padding: 12px; border-radius: 20px; }
+.directory-search button { min-height: 44px; border-radius: 12px; }
+.people-search, .region-filter { padding: 10px; border-radius: 14px; }
 :is(.directory-search,.people-search,.region-filter,.report-search) :is(input:not([type=checkbox]),select) {
   border-radius: 15px;
   min-height: 48px;
@@ -335,9 +337,9 @@ html body {
   border-color: var(--border);
 }
 :is(.people-search,.region-filter) select { background: var(--background); }
-.contact-rows > [role=button] { min-height: 80px; padding: 14px; gap: 12px; background-color: var(--card); }
+.contact-rows > [role=button] { min-height: 66px; padding: 10px; gap: 9px; background-color: var(--card); }
 .contact-rows > [role=button]:active { background-color: var(--accent); }
-.contact-rows [role=button] > :first-child > :first-child { width: 46px; height: 46px; border-radius: 17px; }
+.contact-rows [role=button] > :first-child > :first-child { width: 42px; height: 42px; border-radius: 13px; }
 .contact-rows [role=button] > :first-child > span:last-child { bottom: -2px; right: -2px; }
 .contact-rows [role=button] > div:nth-child(2) > div:first-child {
   flex-wrap: wrap;
@@ -353,9 +355,9 @@ html body {
 .report-cards > div, .meeting-item {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 22px;
-  box-shadow: 0 3px 10px #0e2e5708;
-  padding: 16px;
+  border-radius: 15px;
+  box-shadow: none;
+  padding: var(--panel-pad);
 }
 :is(.meeting-item, .report-cards) button {
   min-height: 44px;
@@ -371,7 +373,7 @@ html body {
 .account-screen [role=tablist] button { min-height: 44px; }
 .account-actions button { min-height: 48px; }
 .account-sheet { max-height: calc(95dvh - var(--sat)); overflow-y: auto; overscroll-behavior: contain; }
-.account-sheet button[aria-pressed] { height: 76px; flex-direction: column; border-radius: 16px; }
+.account-sheet button[aria-pressed] { min-height: 60px; height: auto; flex-direction: column; border-radius: 16px; }
 .account-sheet button[aria-pressed] svg { width: 23px; height: 23px; }
 
 .meeting-workspace .ministry-document > nav {
@@ -397,7 +399,7 @@ html body {
   .directory-stats > span:nth-child(even) { display: none; }
   .report-search { display: grid; grid-template-columns: minmax(0,1fr); }
   .account-screen > div:has(.account-photo) { background: transparent; border: 0; box-shadow: none; }
-  .account-screen .account-photo { height: 30dvh; }
+  .account-screen .account-photo { height: clamp(144px, 23dvh, 220px); }
   .account-name {
     position: relative;
     margin: -36px 10px 0;
@@ -408,12 +410,12 @@ html body {
   }
   .account-name h1 { font-size: 22px; white-space: normal; overflow-wrap: anywhere; }
   .account-screen dl { background: var(--card); border-radius: 18px; padding: 0 14px; }
-  .account-screen dl > div { padding-block: 16px; flex-wrap: wrap; }
+  .account-screen dl > div { padding-block: 11px; flex-wrap: wrap; }
   .account-screen dd { overflow-wrap: anywhere; max-width: 100%; }
   .account-actions { background: var(--card); border-radius: 20px; border: none; padding: 0 16px; }
   .account-actions > div { grid-template-columns: 1fr; gap: 0; }
   .account-actions button {
-    height: 55px;
+    min-height: 48px; height: auto;
     background: transparent;
     border: none;
     justify-content: flex-start;
@@ -447,7 +449,7 @@ html body {
   .meeting-workspace > :not(:has(.ministry-document)) { margin-inline: 12px; }
   .meeting-workspace .ministry-document > header { overflow: hidden; }
   .meeting-create { gap: 12px; }
-  .meeting-create > div { padding: 18px; border-radius: 0; border-inline: 0; }
+  .meeting-create > div { padding: 14px; border-radius: 0; border-inline: 0; }
   .meeting-create h2 { text-transform: none; letter-spacing: -.02em; font-size: 20px; }
   :is(.form-overlay,.account-sheet,.meeting-create) :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select) {
     min-height: 48px;

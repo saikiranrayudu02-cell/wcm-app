@@ -254,7 +254,7 @@ export function MeetingReviewModal({
 
                   {/* Review Action Controls */}
                   {canReview(vStatus) && (
-                    <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 space-y-4">
+                    <div className="adaptive-panel rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 space-y-4">
                       <h5 className="text-xs font-black text-foreground uppercase tracking-wider">
                         Action Required: Review Verification Form
                       </h5>
@@ -305,7 +305,7 @@ export function MeetingReviewModal({
                   </div>
 
                   {isAttendanceLocked ? (
-                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-8 text-center space-y-3">
+                    <div className="adaptive-panel rounded-2xl border border-amber-500/30 bg-amber-500/10 p-8 text-center space-y-3">
                       <Lock className="h-8 w-8 text-amber-500 dark:text-amber-400 mx-auto" />
                       <h5 className="text-sm font-bold text-foreground uppercase tracking-wider">Attendance Form Locked</h5>
                       <p className="text-xs text-muted-foreground max-w-md mx-auto">
@@ -339,7 +339,7 @@ export function MeetingReviewModal({
 
                   {/* Review Action Controls */}
                   {!isAttendanceLocked && canReview(aStatus) && (
-                    <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 space-y-4">
+                    <div className="adaptive-panel rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 space-y-4">
                       <h5 className="text-xs font-black text-foreground uppercase tracking-wider">
                         Action Required: Review Attendance Form
                       </h5>
@@ -390,7 +390,7 @@ export function MeetingReviewModal({
                   </div>
 
                   {isEvaluationLocked ? (
-                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-8 text-center space-y-3">
+                    <div className="adaptive-panel rounded-2xl border border-amber-500/30 bg-amber-500/10 p-8 text-center space-y-3">
                       <Lock className="h-8 w-8 text-amber-500 dark:text-amber-400 mx-auto" />
                       <h5 className="text-sm font-bold text-foreground uppercase tracking-wider">Evaluation Form Locked</h5>
                       <p className="text-xs text-muted-foreground max-w-md mx-auto">
@@ -424,7 +424,7 @@ export function MeetingReviewModal({
 
                   {/* Review Action Controls */}
                   {!isEvaluationLocked && canReview(rStatus) && (
-                    <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 space-y-4">
+                    <div className="adaptive-panel rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-5 space-y-4">
                       <h5 className="text-xs font-black text-foreground uppercase tracking-wider">
                         Action Required: Review Evaluation Form
                       </h5>

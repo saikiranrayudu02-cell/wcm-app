@@ -46,7 +46,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="app-card p-8 text-center flex flex-col items-center justify-center gap-2.5">
+    <div className="adaptive-panel app-card p-8 text-center flex flex-col items-center justify-center gap-2.5">
       <div className="h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
         {icon}
       </div>

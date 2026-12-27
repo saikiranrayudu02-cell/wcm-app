@@ -276,7 +276,7 @@ export function CreateUserModal({ isOpen, onClose, onUserCreated }: CreateUserMo
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* STEP 1: SELECT STATE */}
-          <div className="bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
+          <div className="adaptive-panel bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
             <label className="text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300 mb-2 flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               Step 1: Select State *
@@ -301,7 +301,7 @@ export function CreateUserModal({ isOpen, onClose, onUserCreated }: CreateUserMo
           </div>
 
           {/* STEP 2: SELECT ROLE */}
-          <div className="bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
+          <div className="adaptive-panel bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70">
             <label className="text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300 mb-2 flex items-center gap-1.5">
               <Users className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               Step 2: Select Role *
@@ -339,7 +339,7 @@ export function CreateUserModal({ isOpen, onClose, onUserCreated }: CreateUserMo
 
           {/* DEPENDENT FIELDS: ZONE SELECTION (For ZONAL_LEADER & COORDINATOR) */}
           {(role === "ZONE_LEADER" || role === "COORDINATOR") && (
-            <div className="bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70 space-y-3">
+            <div className="adaptive-panel bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">
                   Zone Assignment *
@@ -401,7 +401,7 @@ export function CreateUserModal({ isOpen, onClose, onUserCreated }: CreateUserMo
 
           {/* DEPENDENT FIELDS: DISTRICT SELECTION (Only for COORDINATOR) */}
           {role === "COORDINATOR" && (
-            <div className="bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70 space-y-3">
+            <div className="adaptive-panel bg-slate-50/70 dark:bg-slate-950/40 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800/70 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">
                   District Assignment *
@@ -499,7 +499,7 @@ export function CreateUserModal({ isOpen, onClose, onUserCreated }: CreateUserMo
 
           {/* CONFLICT OVERRIDE CARD (If state or zone already has leader) */}
           {existingLeaderConflict && (
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-left animate-fadeIn">
+            <div className="adaptive-panel p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-left animate-fadeIn">
               <div className="flex items-start gap-2.5">
                 <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-2">

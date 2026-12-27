@@ -157,7 +157,7 @@ export default function LoginPage() {
         </div>
 
         {/* Credentials Form Card */}
-        <div className="login-panel rounded-2xl p-5 sm:p-6 border border-border bg-card shadow-sm">
+        <div className="adaptive-panel login-panel rounded-2xl p-5 sm:p-6 border border-border bg-card shadow-sm">
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div className="space-y-3.5">
               <div>
@@ -244,7 +244,7 @@ export default function LoginPage() {
 
         {/* Quick Demo Accounts */}
         {showDemoAccounts && (
-        <div className="rounded-2xl p-4 sm:p-5 border border-border bg-card/60 shadow-xs">
+        <div className="adaptive-panel rounded-2xl p-4 sm:p-5 border border-border bg-card/60 shadow-xs">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-primary" />
             Quick Demo Accounts

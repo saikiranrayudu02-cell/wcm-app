@@ -77,7 +77,7 @@ export function MeetingAssignmentHistoryModal({ meeting, onClose }: HistoryModal
         {/* Content - Timeline */}
         <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1 text-left">
           {/* Summary Box */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-muted/50 border border-border text-xs">
+          <div className="adaptive-panel grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-muted/50 border border-border text-xs">
             <div>
               <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block">Meeting Date</span>
               <span className="font-bold text-foreground mt-0.5 block">
@@ -125,7 +125,7 @@ export function MeetingAssignmentHistoryModal({ meeting, onClose }: HistoryModal
                     {/* Timeline bullet */}
                     <div className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-primary border-2 border-card ring-2 ring-primary/20 group-hover:scale-125 transition-transform" />
 
-                    <div className="bg-muted/40 border border-border rounded-2xl p-4 text-xs space-y-2 hover:border-border-elevated transition-colors">
+                    <div className="adaptive-panel bg-muted/40 border border-border rounded-2xl p-4 text-xs space-y-2 hover:border-border-elevated transition-colors">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-bold text-foreground text-[11px] uppercase tracking-wider bg-muted px-2 py-0.5 rounded-md">
                           {event.assignmentAction?.replace(/_/g, " ")}

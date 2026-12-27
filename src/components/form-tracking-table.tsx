@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { 
   FileText, Search, Filter, Eye, Pencil, Trash2, 
-  CheckCircle2, Clock, Lock, AlertCircle, ArrowUpRight, ShieldCheck, MapPin
+  CheckCircle2, Clock, Lock, AlertCircle, ArrowUpRight, ShieldCheck, MapPin, CalendarDays
 } from "lucide-react";
 import { FormStatusBadge } from "@/components/form-status-badge";
 import { FormTrackingModal } from "@/components/form-tracking-modal";
@@ -99,7 +99,7 @@ export function FormTrackingTable({
   });
 
   return (
-    <div className={`space-y-4 text-left ${className}`}>
+    <div className={`tracking-panel space-y-4 text-left ${className}`}>
       {/* Table Header & Search/Filter Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-border/30">
         <div>
@@ -122,6 +122,7 @@ export function FormTrackingTable({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search reports"
               placeholder="Search reports, convener..."
               className="h-9 pl-8 pr-3 rounded-xl border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 w-full md:w-56"
             />
@@ -158,82 +159,63 @@ export function FormTrackingTable({
         </div>
       ) : (
         <>
-          {/* Mobile Cards View (< md) */}
-          <div className="report-cards md:hidden space-y-3">
-            {filteredReports.map((r: any) => (
-              <div
-                key={r.id}
-                onClick={() => setSelectedReportId(r.id)}
-                className="p-4 rounded-2xl bg-accent/25 border border-border/60 space-y-3 shadow-xs cursor-pointer hover:bg-accent/40 transition-colors"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="font-mono text-xs font-black text-primary">
-                      {r.meetingReferenceId || r.reportId}
-                      {r.rawStatus === "DRAFT" && [r.verificationStatus, r.attendanceStatus, r.evaluationStatus].includes("COMPLETED") && <FormStatusBadge status="IN_PROGRESS" size="sm" />}
-                    </span>
-                    <h4 className="text-sm font-bold text-foreground mt-0.5">
-                      {r.verification?.churchMinistryName || r.title || r.convenerName || r.meetingReferenceId || r.reportId}
-                    </h4>
-                    <span className="text-[10px] text-foreground/50 font-semibold block">
-                      Coordinator: {r.coordinatorName || r.leader?.name || r.leader?.username || "Leader"}
-                      {(r.areaLabel || r.zone) && ` • ${r.areaLabel || r.zone}`}
-                      {r.state && ` • ${r.state}`}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 3 Form Status Badges */}
-                <div className="grid grid-cols-3 gap-2 py-2 border-y border-border/40">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-foreground/50">1. Verification</span>
-                    <FormStatusBadge status={r.verificationStatus} size="sm" />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-foreground/50">2. Attendance</span>
-                    <FormStatusBadge status={r.attendanceStatus} isLocked={r.isAttendanceLocked} size="sm" />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-foreground/50">3. Evaluation</span>
-                    <FormStatusBadge status={r.evaluationStatus} isLocked={r.isEvaluationLocked} size="sm" />
-                  </div>
-                </div>
-
-                <div className="text-xs space-y-1 text-foreground/70">
-                  <div className="flex justify-between">
-                    <span className="text-foreground/40 font-semibold">Dates:</span>
-                    <span className="font-bold">{r.meetingDates || "N/A"}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-foreground/40 font-semibold">Location:</span>
-                    <span className="font-bold truncate max-w-50 text-right">{r.location || "N/A"}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
-                  {(currentRole === "COORDINATOR" || currentRole === "LEADER") && r.rawStatus === "DRAFT" && onDeleteReport && (
-                    <button
-                      onClick={() => onDeleteReport(r.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-500 hover:bg-rose-500/20 transition-colors border border-rose-500/20 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Delete
-                    </button>
+          <div className="report-cards tracking-list lg:hidden">
+            {filteredReports.map((r: any) => {
+              const reference = r.meetingReferenceId || r.reportId;
+              const name = r.verification?.churchMinistryName || r.title || r.convenerName;
+              const coordinator = r.coordinatorName || r.leader?.name || r.leader?.username || "Leader";
+              // Keep the state visible once when the location already includes it.
+              const locationParts = String(r.location || "").split(",").map(part => part.trim().toLowerCase());
+              const extraState = r.state && !locationParts.includes(r.state.trim().toLowerCase()) ? r.state : null;
+              const stages = [
+                { label: "Verification", status: r.verificationStatus },
+                { label: "Attendance", status: r.attendanceStatus, locked: r.isAttendanceLocked },
+                { label: "Evaluation", status: r.evaluationStatus, locked: r.isEvaluationLocked },
+              ];
+              return (
+                <article key={r.id} className="tracking-card" onClick={() => setSelectedReportId(r.id)}>
+                  <header>
+                    <h4>{name || reference}</h4>
+                    {name && name !== reference && <span className="tracking-id">{reference}</span>}
+                    {r.rawStatus === "DRAFT" && stages.some(stage => stage.status === "COMPLETED") &&
+                      <FormStatusBadge status="IN_PROGRESS" size="sm" />}
+                  </header>
+                  <p className="tracking-meta">
+                    Coordinator: {[coordinator, r.areaLabel || r.zone, extraState].filter(Boolean).join(" · ")}
+                  </p>
+                  {r.location && (
+                    <p className="tracking-place">
+                      <MapPin size={15} aria-hidden="true" /><span className="sr-only">Location</span>{r.location}
+                    </p>
                   )}
-                  <button
-                    onClick={() => setSelectedReportId(r.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary text-white px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-colors shadow-xs cursor-pointer"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Track Form & Timeline
-                  </button>
-                </div>
-              </div>
-            ))}
+                  <div className="tracking-stages">
+                    {stages.map(stage => (
+                      <div key={stage.label}>
+                        <span>{stage.label}</span>
+                        <FormStatusBadge status={stage.status} isLocked={stage.locked} size="sm" />
+                      </div>
+                    ))}
+                  </div>
+                  <footer>
+                    <span><CalendarDays size={15} aria-hidden="true" /><span className="sr-only">Dates</span>{r.meetingDates || "N/A"}</span>
+                    <div onClick={e => e.stopPropagation()}>
+                      {(currentRole === "COORDINATOR" || currentRole === "LEADER") && r.rawStatus === "DRAFT" && onDeleteReport && (
+                        <button type="button" className="text-rose-600 dark:text-rose-400" onClick={() => onDeleteReport(r.id)}>
+                          <Trash2 size={15} /> Delete
+                        </button>
+                      )}
+                      <button type="button" className="text-primary" onClick={() => setSelectedReportId(r.id)}>
+                        <Eye size={16} /> Track Form &amp; Timeline
+                      </button>
+                    </div>
+                  </footer>
+                </article>
+              );
+            })}
           </div>
 
-          {/* Desktop Table View (>= md) */}
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-border/50">
+          {/* Desktop Table View (>= lg) */}
+          <div className="hidden lg:block overflow-x-auto rounded-xl border border-border/50">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border/80 bg-slate-100 dark:bg-[#202024] text-[11px] font-black text-slate-900 dark:text-white uppercase tracking-wider text-left">

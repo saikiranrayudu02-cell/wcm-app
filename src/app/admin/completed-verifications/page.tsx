@@ -130,7 +130,7 @@ export default function CompletedVerificationsPage() {
 
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
+          <div className="adaptive-panel p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
             <div className="flex items-center justify-between text-foreground/50 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider">Total Approved</span>
               <ShieldCheck className="h-4.5 w-4.5 text-indigo-400" />
@@ -139,7 +139,7 @@ export default function CompletedVerificationsPage() {
             <span className="text-[10px] text-foreground/40 font-semibold mt-1">Eligible meeting verifications</span>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
+          <div className="adaptive-panel p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
             <div className="flex items-center justify-between text-foreground/50 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider">Calls Completed</span>
               <CheckCircle2 className="h-4.5 w-4.5 text-emerald-400" />
@@ -148,7 +148,7 @@ export default function CompletedVerificationsPage() {
             <span className="text-[10px] text-foreground/40 font-semibold mt-1">Voice confirmation delivered</span>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
+          <div className="adaptive-panel p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
             <div className="flex items-center justify-between text-foreground/50 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider">In Progress</span>
               <Clock className="h-4.5 w-4.5 text-blue-400" />
@@ -157,7 +157,7 @@ export default function CompletedVerificationsPage() {
             <span className="text-[10px] text-foreground/40 font-semibold mt-1">Currently dialing or in call</span>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
+          <div className="adaptive-panel p-4 sm:p-5 rounded-2xl border border-border/50 glass-card flex flex-col justify-between">
             <div className="flex items-center justify-between text-foreground/50 mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider">Needs Calling</span>
               <PhoneCall className="h-4.5 w-4.5 text-amber-400" />
@@ -618,7 +618,7 @@ export default function CompletedVerificationsPage() {
                 </div>
               </div>
 
-              <div className="space-y-3 p-4 rounded-2xl bg-accent/30 border border-border/40 text-xs mb-5">
+              <div className="adaptive-panel space-y-3 p-4 rounded-2xl bg-accent/30 border border-border/40 text-xs mb-5">
                 <div className="flex justify-between py-1 border-b border-border/20">
                   <span className="text-foreground/50 font-medium">Recipient:</span>
                   <span className="font-bold text-foreground">{callModalRecord.convenerName}</span>

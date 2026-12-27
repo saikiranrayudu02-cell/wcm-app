@@ -1124,7 +1124,7 @@ function AdminDashboardContent() {
                 {reportsList.map((r) => (
                   <div
                     key={r.id}
-                    className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3 shadow-xs"
+                    className="adaptive-panel p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -1176,7 +1176,7 @@ function AdminDashboardContent() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-600 dark:text-slate-400 font-bold">Location:</span>
-                        <span className="font-bold text-slate-900 dark:text-white truncate max-w-50 text-right">{r.location || "N/A"}</span>
+                        <span className="font-bold text-slate-900 dark:text-white min-w-0 wrap-anywhere pl-2 text-right">{r.location || "N/A"}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-600 dark:text-slate-400 font-bold">Area:</span>
@@ -1268,7 +1268,7 @@ function AdminDashboardContent() {
 
         {/* Tab Contents: Analytics / Monthly Summary */}
         {activeTab === "analytics" && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm p-4 sm:p-6 animate-fadeIn text-left">
+          <div className="adaptive-panel bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm p-4 sm:p-6 animate-fadeIn text-left">
             <MonthlySummary role="ADMIN" user={user} language={language} />
           </div>
         )}

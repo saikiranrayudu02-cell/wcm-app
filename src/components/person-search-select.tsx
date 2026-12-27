@@ -105,7 +105,7 @@ export function PersonSearchSelect({
   const isExistingLinked = Boolean(value.personId);
 
   return (
-    <div className="space-y-3 p-4 rounded-2xl border border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-950/20">
+    <div className="adaptive-panel space-y-3 p-4 rounded-2xl border border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-950/20">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-indigo-500/20 pb-2.5">
         <div>
           <label className="block text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300">

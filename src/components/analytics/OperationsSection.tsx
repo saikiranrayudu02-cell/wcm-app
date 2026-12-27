@@ -22,7 +22,7 @@ export function OperationsSection({ data, onInspectMeeting }: OperationsSectionP
   return (
     <div className="space-y-5 text-left">
       {/* 1. 3-Form Approval Pipeline */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+      <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
           <Activity className="h-4 w-4 text-primary" />
           3-Form Approval Pipeline (Coordinator → Zonal → State → Admin)
@@ -59,7 +59,7 @@ export function OperationsSection({ data, onInspectMeeting }: OperationsSectionP
 
       {/* 2. Processing Times + Calling Center */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <Clock className="h-4 w-4 text-primary" />
             Workflow Processing Time
@@ -79,7 +79,7 @@ export function OperationsSection({ data, onInspectMeeting }: OperationsSectionP
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <PhoneCall className="h-4 w-4 text-primary" />
             AI Calling Center Analytics (Read-Only)
@@ -114,7 +114,7 @@ export function OperationsSection({ data, onInspectMeeting }: OperationsSectionP
       {/* 3. Smart Insights + Anomalies + Statistical Forecast */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Smart Insights */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <Lightbulb className="h-4 w-4 text-[#C8A45D]" />
             Deterministic Data Insights
@@ -139,7 +139,7 @@ export function OperationsSection({ data, onInspectMeeting }: OperationsSectionP
         </div>
 
         {/* Anomaly Indicators */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <AlertTriangle className="h-4 w-4 text-amber-500" />
             Data Quality &amp; Workload Anomalies
@@ -171,7 +171,7 @@ export function OperationsSection({ data, onInspectMeeting }: OperationsSectionP
         </div>
 
         {/* Statistical Forecast */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
             <TrendingUp className="h-4 w-4 text-primary" />
             Statistical Outlook

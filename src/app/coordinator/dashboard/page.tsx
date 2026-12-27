@@ -415,7 +415,7 @@ export default function CoordinatorDashboardPage() {
               </div>
             )}
 
-            <div className="glass-card rounded-2xl text-left p-4 sm:p-6">
+            <div className="adaptive-panel glass-card rounded-2xl text-left p-4 sm:p-6">
               <FormTrackingTable
                 reports={deduplicatedReports}
                 loading={reportsLoading || meetingsLoading}
@@ -445,7 +445,7 @@ export default function CoordinatorDashboardPage() {
 
         {/* Tab 3: Monthly Summary & Charts */}
         {dashboardTab === "analytics" && (
-          <div className="glass-card rounded-2xl text-left p-4 sm:p-6 animate-fadeIn">
+          <div className="adaptive-panel glass-card rounded-2xl text-left p-4 sm:p-6 animate-fadeIn">
             <MonthlySummary role="COORDINATOR" user={user} language={language} />
           </div>
         )}

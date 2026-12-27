@@ -130,7 +130,7 @@ export default function CoordinatorConfirmationsPage() {
                 {confirmationsList.map((c) => (
                   <div
                     key={c.id}
-                    className="p-4 rounded-2xl bg-slate-50/60 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 space-y-3 shadow-xs"
+                    className="adaptive-panel p-4 rounded-2xl bg-slate-50/60 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 space-y-3 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>

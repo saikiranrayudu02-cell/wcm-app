@@ -198,7 +198,7 @@ export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: Leader
                   <span className="text-xs text-muted-foreground">Loading eligible coordinators...</span>
                 </div>
               ) : filteredCoordinators.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-muted/50 border border-border text-center text-xs text-muted-foreground">
+                <div className="adaptive-panel p-6 rounded-2xl bg-muted/50 border border-border text-center text-xs text-muted-foreground">
                   <AlertCircle className="h-6 w-6 text-amber-500 mx-auto mb-2" />
                   No eligible coordinators found matching your criteria.
                 </div>
@@ -268,7 +268,7 @@ export function LeaderMeetingActionModal({ meeting, onClose, onSuccess }: Leader
 
               {/* Confirmation Prompt */}
               {selectedCoord && !confirmForward && (
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs">
+                <div className="adaptive-panel p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs">
                   <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-bold text-amber-700 dark:text-amber-300">Ready to forward?</p>

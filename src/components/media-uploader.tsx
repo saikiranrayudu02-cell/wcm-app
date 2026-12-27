@@ -205,7 +205,7 @@ export function MediaUploader({
   };
 
   return (
-    <div className="space-y-3 p-4 sm:p-5 rounded-2xl bg-muted/40 border border-border text-left">
+    <div className="adaptive-panel space-y-3 p-4 sm:p-5 rounded-2xl bg-muted/40 border border-border text-left">
       {/* Header & Status Indicator */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
         <div>

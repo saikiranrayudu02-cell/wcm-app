@@ -325,7 +325,7 @@ export function WorkflowTimeline({
       </div>
 
       {/* Stepper Card */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-accent/25 border border-border/50 shadow-xs">
+      <div className="adaptive-panel p-4 sm:p-5 rounded-2xl bg-accent/25 border border-border/50 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 md:gap-2 relative">
           {stages.map((st, idx) => {
             const isLast = idx === stages.length - 1;

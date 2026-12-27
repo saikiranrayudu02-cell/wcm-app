@@ -76,7 +76,7 @@ export function OverviewSection({
   return (
     <div className="space-y-6 text-left">
       {/* 1. Unified Ministry KPI Panel */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
+      <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
@@ -139,7 +139,7 @@ export function OverviewSection({
       </div>
 
       {/* 2. Growth Comparisons */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5">
+      <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
@@ -190,7 +190,7 @@ export function OverviewSection({
       {/* 3. Monthly / Annual Trend + Location Coverage Donut */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* 12-Month Trend Bar Chart */}
-        <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col justify-between">
+        <div className="adaptive-panel lg:col-span-7 rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-border">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
@@ -265,7 +265,7 @@ export function OverviewSection({
         </div>
 
         {/* Location Coverage Donut */}
-        <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col justify-between space-y-4">
+        <div className="adaptive-panel lg:col-span-5 rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
               <PieChart className="h-4 w-4 text-primary" />
@@ -354,7 +354,7 @@ export function OverviewSection({
       {/* 4. Meeting Status Breakdown + Attendance Composition */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Status Breakdown */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-primary" />
@@ -395,7 +395,7 @@ export function OverviewSection({
         </div>
 
         {/* Attendance Composition */}
-        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">
               <Users className="h-4 w-4 text-primary" />

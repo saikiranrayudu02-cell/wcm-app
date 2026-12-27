@@ -189,7 +189,7 @@ export function EditUserModal({ user, isOpen, onClose, onUserUpdated }: EditUser
 
           {/* Hierarchy Reassignment (If applicable) */}
           {user.role !== "ADMIN" && (
-            <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800/70 space-y-3">
+            <div className="adaptive-panel p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800/70 space-y-3">
               <span className="text-[11px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300 block">
                 Geographic Territory Assignment
               </span>

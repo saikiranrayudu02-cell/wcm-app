@@ -388,7 +388,7 @@ function AdminMeetingsContent() {
         {activeTab === "create" && (
           <div className="meeting-create grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Column: Form Details */}
-            <div className="lg:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
+            <div className="adaptive-panel lg:col-span-5 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
               <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
                 <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 1 of 2</span>
                 <h2 className="text-base font-black text-slate-800 dark:text-white uppercase tracking-wider mt-0.5">
@@ -652,7 +652,7 @@ function AdminMeetingsContent() {
 
               {/* Selection Summary Pill */}
               {selectedLeader && (
-                <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs space-y-1">
+                <div className="adaptive-panel p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs space-y-1">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block">
                     Selected Assignee
                   </span>
@@ -691,7 +691,7 @@ function AdminMeetingsContent() {
             </div>
 
             {/* Right Column: Dynamic Leader Discovery */}
-            <div className="lg:col-span-7 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
+            <div className="adaptive-panel lg:col-span-7 bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 2 of 2</span>
@@ -864,31 +864,31 @@ function AdminMeetingsContent() {
             {/* KPI Summary Cards */}
             {stats && (
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div className="adaptive-panel p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total</span>
                   <span className="text-xl font-black text-slate-900 dark:text-white mt-1 block">{stats.total}</span>
                 </div>
-                <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
+                <div className="adaptive-panel p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block">Assigned</span>
                   <span className="text-xl font-black text-blue-700 dark:text-blue-300 mt-1 block">{stats.assignedToLeaders}</span>
                 </div>
-                <div className="p-4 rounded-2xl bg-card border border-border">
+                <div className="adaptive-panel p-4 rounded-2xl bg-card border border-border">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Self-Handled</span>
                   <span className="text-xl font-black text-foreground mt-1 block">{stats.selfHandled}</span>
                 </div>
-                <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+                <div className="adaptive-panel p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 block">Forwarded</span>
                   <span className="text-xl font-black text-amber-700 dark:text-amber-300 mt-1 block">{stats.forwardedToCoordinators}</span>
                 </div>
-                <div className="p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900">
+                <div className="adaptive-panel p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block">In Progress</span>
                   <span className="text-xl font-black text-indigo-700 dark:text-indigo-300 mt-1 block">{stats.inProgress}</span>
                 </div>
-                <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
+                <div className="adaptive-panel p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">Completed</span>
                   <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 mt-1 block">{stats.completed}</span>
                 </div>
-                <div className="p-4 rounded-2xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
+                <div className="adaptive-panel p-4 rounded-2xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 block">Cancelled</span>
                   <span className="text-xl font-black text-rose-700 dark:text-rose-300 mt-1 block">{stats.cancelled}</span>
                 </div>
@@ -896,7 +896,7 @@ function AdminMeetingsContent() {
             )}
 
             {/* Filter Bar */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div className="adaptive-panel p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
               <div className="relative">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
@@ -1095,7 +1095,7 @@ function AdminMeetingsContent() {
                 </button>
               </div>
 
-              <div className="space-y-2 text-xs bg-muted/50 p-4 rounded-2xl border border-border">
+              <div className="adaptive-panel space-y-2 text-xs bg-muted/50 p-4 rounded-2xl border border-border">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground font-semibold">Meeting Date:</span>
                   <span className="font-bold text-foreground">{meetingDate}</span>

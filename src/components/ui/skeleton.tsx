@@ -31,7 +31,7 @@ export function CardListSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="space-y-3">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="app-card p-4 space-y-3">
+        <div key={i} className="adaptive-panel app-card p-4 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <Skeleton className="h-4 w-44" />
             <Skeleton className="h-5 w-20 rounded-full" />
@@ -50,7 +50,7 @@ export function CardListSkeleton({ count = 4 }: { count?: number }) {
 export function PageSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="app-card p-4 flex items-center justify-between gap-3">
+      <div className="adaptive-panel app-card p-4 flex items-center justify-between gap-3">
         <div className="space-y-2 flex-1">
           <Skeleton className="h-5 w-48" />
           <Skeleton className="h-3.5 w-64 max-w-full" />

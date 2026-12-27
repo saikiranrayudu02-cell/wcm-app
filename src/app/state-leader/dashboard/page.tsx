@@ -477,7 +477,7 @@ export default function StateLeaderDashboardPage() {
 
       {/* Tab Contents: Reports & Unified Form Tracking */}
       {activeTab === "reports" && (
-        <div className="glass-card rounded-2xl text-left p-4 sm:p-6 animate-fadeIn">
+        <div className="adaptive-panel glass-card rounded-2xl text-left p-4 sm:p-6 animate-fadeIn">
           <FormTrackingTable
             reports={reportsList}
             loading={reportsLoading}
@@ -717,7 +717,7 @@ export default function StateLeaderDashboardPage() {
 
         {/* Tab Contents: Analytics */}
         {activeTab === "analytics" && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm p-6 animate-fadeIn text-left">
+          <div className="adaptive-panel bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl shadow-sm p-6 animate-fadeIn text-left">
             <MonthlySummary role="STATE_LEADER" user={user} language={language} />
           </div>
         )}

@@ -117,7 +117,7 @@ function CoordinatorReceivedMeetingsContent() {
         />
 
         {/* Workflow reminder alert */}
-        <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-3 text-xs">
+        <div className="adaptive-panel p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex items-start gap-3 text-xs">
           <AlertCircle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
           <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
             <strong>Standard Approval Process:</strong> Receiving an assigned meeting allows you to prepare and submit the <strong>Verification Form</strong>. In accordance with ministry protocol, Verification must be sequentially reviewed by your <strong>Zonal Leader &rarr; State Leader &rarr; Central Admin</strong> before Attendance and After-Meeting Evaluation forms unlock.
@@ -164,7 +164,7 @@ function CoordinatorReceivedMeetingsContent() {
                   return (
                     <div
                       key={m.id}
-                      className="meeting-item p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3 text-left"
+                      className="adaptive-panel meeting-item p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3 text-left"
                     >
                       <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
                         <span className="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400">

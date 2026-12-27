@@ -138,7 +138,7 @@ export function AdminHierarchyTree({ onEditUser, onResetPassword, onToggleStatus
       </div>
 
       {/* Control Toolbar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div className="adaptive-panel flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
           <input
@@ -402,7 +402,7 @@ export function AdminHierarchyTree({ onEditUser, onResetPassword, onToggleStatus
 
         {/* Selected Entity Details Panel */}
         <div className="lg:col-span-4">
-          <div className="sticky top-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm">
+          <div className="adaptive-panel sticky top-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm">
             {selectedEntity ? (
               <div className="space-y-5 animate-fadeIn">
                 <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">

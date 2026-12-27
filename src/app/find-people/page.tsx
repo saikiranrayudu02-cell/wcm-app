@@ -232,7 +232,7 @@ export default function FindPeoplePage() {
         />
 
         {/* Search & Filter Bar */}
-        <div className="people-search bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="adaptive-panel people-search bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             {/* Search Input */}
             <div className="md:col-span-6 relative">
@@ -305,7 +305,7 @@ export default function FindPeoplePage() {
             <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Searching people...</p>
           </div>
         ) : filteredCandidates.length === 0 ? (
-          <div className="py-20 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl flex flex-col items-center justify-center gap-3 text-center p-6">
+          <div className="adaptive-panel py-20 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl flex flex-col items-center justify-center gap-3 text-center p-6">
             <div className="h-12 w-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
               <Users className="h-6 w-6" />
             </div>

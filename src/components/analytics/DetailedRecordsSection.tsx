@@ -103,7 +103,7 @@ export function DetailedRecordsSection({
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 text-left">
+    <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 text-left">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-border">
         <div>

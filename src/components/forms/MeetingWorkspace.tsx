@@ -146,7 +146,7 @@ export function MeetingWorkspace({
 
   if (errorMsg || !data) {
     return (
-      <div className="p-6 rounded-2xl border border-red-500/30 bg-red-500/5 text-left space-y-3">
+      <div className="adaptive-panel p-6 rounded-2xl border border-red-500/30 bg-red-500/5 text-left space-y-3">
         <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-semibold text-sm">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{errorMsg || "Meeting workspace not found."}</span>
@@ -187,7 +187,7 @@ export function MeetingWorkspace({
   return (
     <div onChangeCapture={() => { dirty.current = true; }} className="meeting-workspace space-y-4 text-left pb-10">
       {/* Back + Canonical Identity Header */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3 shadow-2xs">
+      <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
@@ -356,7 +356,7 @@ export function MeetingWorkspace({
 
       {/* Reviewer Comments */}
       {reviewerComments.length > 0 && (
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-2">
+        <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
             <MessageSquare className="h-3.5 w-3.5 text-primary" />
             Reviewer Feedback

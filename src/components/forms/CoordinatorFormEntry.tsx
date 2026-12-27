@@ -95,7 +95,7 @@ export function CoordinatorFormEntry({ step, title }: CoordinatorFormEntryProps)
             <span className="text-xs text-muted-foreground">Loading your meetings...</span>
           </div>
         ) : !selectedId ? (
-          <div className="p-8 rounded-2xl border border-border bg-card text-center space-y-3">
+          <div className="adaptive-panel p-8 rounded-2xl border border-border bg-card text-center space-y-3">
             <Inbox className="h-8 w-8 text-muted-foreground mx-auto" />
             <h3 className="text-sm font-bold text-foreground">
               No Started Meeting Selected

@@ -46,7 +46,7 @@ export function LeadersSection({ role, leaders, onInspectLeader }: LeadersSectio
   };
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 text-left">
+    <div className="adaptive-panel rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4 text-left">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground flex items-center gap-1.5">

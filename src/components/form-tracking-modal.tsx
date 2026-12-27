@@ -236,7 +236,7 @@ export function FormTrackingModal({
 
               {/* 2. Review Action Toolbar (If user has authority to review current form at this stage) */}
               {canReview(currentStatus) && (
-                <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 space-y-3">
+                <div className="adaptive-panel p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
                       <Send className="h-3.5 w-3.5 text-primary" />

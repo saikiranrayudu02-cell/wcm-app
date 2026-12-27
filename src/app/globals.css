@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./mobile.css";
+@import "./compact.css";
 
 @variant dark (&:where(.dark, .dark *));
 

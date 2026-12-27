@@ -1,0 +1,145 @@
+/* Opt in individual content panels. Calendar cells and native safe areas keep their own sizing. */
+:root {
+  --panel-pad: clamp(12px, 3.3vw, 16px);
+  --panel-gap: clamp(9px, 2.6vw, 14px);
+}
+.adaptive-panel {
+  min-width: 0;
+  padding: var(--panel-pad);
+  border-radius: 15px;
+}
+.adaptive-panel .adaptive-panel {
+  padding: var(--panel-gap);
+  border-radius: 12px;
+}
+:is(.adaptive-panel,.meeting-item,.meeting-create,.account-screen,.ministry-document,.app-sheet,.form-overlay) :is(.gap-4,.gap-5,.gap-6).grid {
+  gap: var(--panel-gap);
+}
+:is(.adaptive-panel,.meeting-create,.ministry-document,.form-overlay) .gap-y-4 {
+  row-gap: var(--panel-gap);
+}
+:is(.adaptive-panel,.meeting-item,.meeting-workspace,.account-screen,.meeting-create,.app-sheet > .overflow-y-auto,.form-overlay,.ministry-document,.ministry-document section,.tracking-panel,.report-cards):is(.space-y-3,.space-y-4,.space-y-5,.space-y-6) > :not(:last-child),
+:is(.space-y-4,.space-y-5,.space-y-6) > .adaptive-panel:not(:last-child),
+:is(.ministry-document,.account-screen,.form-overlay,.meeting-create) :is(.space-y-4,.space-y-5,.space-y-6) > :not(:last-child) {
+  margin-block-end: var(--panel-gap);
+}
+.app-sheet > .overflow-y-auto { padding-inline: var(--panel-pad); }
+.app-sheet > .flex:has(h2) { padding-block: 7px; }
+.mobile-drawer nav :is(a,button) { min-height: 44px; padding-block: 7px; }
+:is(.directory-search,.people-search,.region-filter,.report-search) :is(input:not([type=checkbox]),select) {
+  min-height: 44px;
+  border-radius: 12px;
+}
+.meeting-workspace .ministry-document > .space-y-6 { padding-block: 14px; }
+.meeting-workspace .ministry-document > header dd { white-space: normal; overflow-wrap: anywhere; }
+.meeting-workspace .ministry-document section > h2 { margin-bottom: 10px; }
+.meeting-workspace .ministry-document .document-input { min-height: 44px; }
+.meeting-workspace .ministry-document nav { padding-block: 5px; }
+.meeting-workspace .ministry-document nav button { padding-block: 6px; }
+@media (width < 48rem) {
+  .meeting-stats > div { padding: 9px 8px; }
+  .dashboard-banner h1 { font-size: 1.375rem; }
+  .dashboard-counts { margin-inline: 6px; border-radius: 15px; }
+  .dashboard-counts > div { padding-inline: 8px; min-width: 0; }
+  .dashboard-counts dt { overflow-wrap: anywhere; }
+  .account-screen .account-photo { min-height: 144px; }
+  .account-name { padding: 12px; }
+  .account-actions button { padding-block: 6px; }
+  .app-sheet { border-radius: 20px 20px 0 0; }
+  .report-search { grid-template-columns: minmax(0,1fr); }
+  .report-search select { width: 100%; }
+  .report-cards > div > .grid-cols-3 { padding-block: 6px; gap: 4px; }
+  .report-cards > div > .grid-cols-3 > div { min-width: 0; }
+  .report-cards > div > .grid-cols-3 .inline-flex { max-width: 100%; padding-inline: 3px; letter-spacing: normal; overflow-wrap: anywhere; }
+  div.border:has(> .report-cards) { border: 0; background: transparent; box-shadow: none; }
+  .report-cards.p-3 { padding: 0; }
+}
+@media (width >= 36rem) and (width < 64rem) {
+  .report-search { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .report-search :is(input,select) { width: 100%; }
+  .tracking-panel > div:first-child { flex-direction: column; align-items: stretch; }
+}
+@media (width < 64rem) {
+  .app-content .adaptive-panel:has(> .tracking-panel) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .tracking-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%, 21rem),1fr));
+    align-items: start;
+    gap: var(--panel-gap);
+  }
+}
+.tracking-card {
+  color: var(--card-foreground);
+  container-type: inline-size;
+  min-width: 0;
+  padding: var(--panel-pad) var(--panel-pad) 2px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+.tracking-card:active { background: var(--muted); }
+.tracking-card :is(header,footer,footer > div) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.tracking-card h4 { font-size: 1rem; line-height: 1.25; font-weight: 650; }
+.tracking-id { font-size: .75rem; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+.tracking-meta { text-wrap: pretty; margin-top: 3px; color: var(--muted-foreground); }
+.tracking-place, .tracking-card footer > span, .tracking-card footer button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tracking-place { margin-top: 4px; align-items: baseline; }
+.tracking-place svg { align-self: flex-start; margin-top: 2px; color: var(--muted-foreground); }
+.tracking-card svg { flex-shrink: 0; }
+.tracking-stages {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 4px;
+  margin-top: 9px;
+  padding: 7px 0;
+  border-block: 1px solid var(--border);
+}
+.tracking-stages > div { display: grid; justify-items: center; align-content: start; gap: 3px; }
+.tracking-stages > div > span:first-child { font-size: .75rem; color: var(--muted-foreground); }
+.tracking-stages > div > span:last-child {
+  max-width: 100%;
+  padding: 2px 5px;
+  font-size: .6875rem;
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 600;
+  gap: 3px;
+}
+.tracking-card footer { font-size: .75rem; }
+.tracking-card footer > span { font-variant-numeric: tabular-nums; padding-block: 5px; }
+.tracking-card footer > div { margin-left: auto; }
+.tracking-card footer button { min-height: 44px; font-weight: 600; cursor: pointer; }
+@container (width < 16rem) {
+  .tracking-stages { grid-template-columns: 1fr; }
+  .tracking-stages > div { display: flex; align-items: center; justify-content: space-between; }
+}
+
+/* Compact the space between adjacent groups, not chart canvases or input content. */
+.grid:is(.gap-5,.gap-6):has(> .adaptive-panel) { gap: var(--panel-gap); }
+.tracking-card footer button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+@container (width < 18rem) {
+  .tracking-stages > div > span:last-child { padding-inline: 3px; }
+  .tracking-meta { font-size: .75rem; }
+  .tracking-card footer { column-gap: 4px; }
+}

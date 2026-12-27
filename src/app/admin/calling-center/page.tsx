@@ -569,7 +569,7 @@ export default function CallingCenterPage() {
             </h2>
 
             {!selectedCall ? (
-              <div className="p-8 text-center text-foreground/40 rounded-3xl border border-dashed border-border/60 glass-card">
+              <div className="adaptive-panel p-8 text-center text-foreground/40 rounded-3xl border border-dashed border-border/60 glass-card">
                 <Volume2 className="h-10 w-10 mx-auto text-foreground/20 mb-2" />
                 <p className="text-xs font-bold text-foreground/60">No call selected</p>
                 <p className="text-[11px] text-foreground/40 mt-1">
@@ -577,7 +577,7 @@ export default function CallingCenterPage() {
                 </p>
               </div>
             ) : (
-              <div className="p-5 rounded-3xl border border-border/50 glass-card space-y-5 text-left animate-fadeIn">
+              <div className="adaptive-panel p-5 rounded-3xl border border-border/50 glass-card space-y-5 text-left animate-fadeIn">
                 {/* Header of Detail */}
                 <div className="flex items-start justify-between border-b border-border/40 pb-4">
                   <div>
@@ -747,7 +747,7 @@ export default function CallingCenterPage() {
                 </div>
               </div>
 
-              <div className="space-y-3 p-4 rounded-2xl bg-accent/30 border border-border/40 text-xs mb-5">
+              <div className="adaptive-panel space-y-3 p-4 rounded-2xl bg-accent/30 border border-border/40 text-xs mb-5">
                 <div className="flex justify-between py-1 border-b border-border/20">
                   <span className="text-foreground/50 font-medium">Recipient:</span>
                   <span className="font-bold text-foreground">{callModalRecord.convenerName}</span>
